@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explorer-Werkstatt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Plan: Die Seite IST ein Datei-Explorer. Fensterflächen wie Windows 11 (helles Grau, Akzent Windows-Blau),
+     Ordner-Bernstein für Ordner. Rechts ein Auftragsbrett. Überschrift in Bricolage, Oberfläche in Segoe/System. */
+  --page:#e9edf2;
+  --win:#fbfcfd;
+  --pane:#f2f4f7;
+  --hover:#e8eef6;
+  --sel:#cfe3f8;
+  --sel-line:#7fb3e6;
+  --ink:#1a1f26;
+  --muted:#5d6874;
+  --line:#dde2e8;
+  --accent:#0f6cbd;
+  --accent-ink:#ffffff;
+  --folder:#e2a400;
+  --ok:#1e7b46; --ok-soft:#e0f2e7;
+  --bad:#b42318; --bad-soft:#fde7e5;
+  --warn:#935c00; --warn-soft:#fdf0d9;
+  --shadow:0 10px 30px rgba(20,30,45,.18);
+  --font-ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --font-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",Consolas,ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page:#14181d; --win:#1f242b; --pane:#191e24; --hover:#2a323c; --sel:#22415f; --sel-line:#3f7ab3;
+    --ink:#e6ebf0; --muted:#9aa6b2; --line:#323a44; --accent:#4ca0e6; --accent-ink:#0b1520; --folder:#f0b428;
+    --ok:#6fcf97; --ok-soft:#173326; --bad:#ff8a7f; --bad-soft:#3d1d1a; --warn:#f2b55c; --warn-soft:#3a2a12;
+    --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --page:#14181d; --win:#1f242b; --pane:#191e24; --hover:#2a323c; --sel:#22415f; --sel-line:#3f7ab3;
+  --ink:#e6ebf0; --muted:#9aa6b2; --line:#323a44; --accent:#4ca0e6; --accent-ink:#0b1520; --folder:#f0b428;
+  --ok:#6fcf97; --ok-soft:#173326; --bad:#ff8a7f; --bad-soft:#3d1d1a; --warn:#f2b55c; --warn-soft:#3a2a12;
+  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font-family:var(--font-ui);font-size:14px;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+svg.ic{width:16px;height:16px;flex:none;vertical-align:-3px}
+.mono{font-family:var(--font-mono);font-size:.86em}
+
+/* Kopf */
+.head{max-width:1500px;margin:0 auto;padding:22px 18px 10px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}
+.head h1{font-family:var(--font-display);font-weight:800;font-size:clamp(1.6rem,3vw,2.3rem);margin:0;line-height:1.1;text-wrap:balance}
+.head p{margin:4px 0 0;color:var(--muted);max-width:75ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--win);border:1px solid var(--line);color:var(--muted)}
+.headbtns{display:flex;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--win);border-radius:6px}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.layout{max-width:1500px;margin:0 auto;padding:8px 18px 30px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}}
+
+/* Desktop mit Fenstern und Taskleiste */
+.desk{display:grid;gap:0;border-radius:10px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line);background:var(--pane);min-width:0}
+.wins{display:grid;grid-template-columns:1fr;gap:1px;background:var(--line);min-width:0}
+.wins.two{grid-template-columns:1fr 1fr}
+@media (max-width:900px){.wins.two{grid-template-columns:1fr}}
+.win{container-type:inline-size;background:var(--win);display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;height:620px;min-width:0}
+.tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 6px 0;background:var(--pane);min-width:0;overflow-x:auto}
+.tab{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;border-radius:8px 8px 0 0;max-width:200px;min-width:90px;border:0;background:transparent;color:var(--muted);font-size:13px;white-space:nowrap}
+.tab span.t{overflow:hidden;text-overflow:ellipsis}
+.tab.on{background:var(--win);color:var(--ink)}
+.tab .x{border:0;background:none;padding:0 2px;border-radius:4px;color:var(--muted);line-height:1}
+.tab .x:hover{background:var(--hover)}
+.tabadd{border:0;background:none;padding:4px 8px;border-radius:6px;color:var(--muted);margin-bottom:3px}
+.tabadd:hover{background:var(--hover)}
+.wtitle{margin-left:auto;display:flex;align-items:center;gap:6px;padding:0 6px 6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.wclose{border:0;background:none;border-radius:4px;padding:2px 8px}
+.wclose:hover{background:var(--bad);color:#fff}
+
+.addr{display:flex;gap:4px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);min-width:0}
+.nav-b{border:0;background:none;border-radius:6px;padding:4px 7px;color:var(--ink)}
+.nav-b:hover:not(:disabled){background:var(--hover)}
+.nav-b:disabled{opacity:.35;cursor:default}
+.crumbs{flex:1;display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:6px;padding:3px 6px;min-width:0;overflow-x:auto;white-space:nowrap;background:var(--win)}
+.crumb{border:0;background:none;padding:2px 5px;border-radius:4px;font-size:13px}
+.crumb:hover{background:var(--hover)}
+.csep{color:var(--muted);font-size:11px;padding:0 1px}
+.search{width:190px;border:1px solid var(--line);border-radius:6px;padding:4px 8px;background:var(--win)}
+@media (max-width:640px){.search{width:110px}}
+
+.cmd{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line)}
+.cb{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:5px 8px;border-radius:6px;font-size:13px;color:var(--ink)}
+.cb:hover:not(:disabled){background:var(--hover)}
+.cb:disabled{opacity:.38;cursor:default}
+.cb .lbl{display:inline}
+.cmd .sp{width:1px;height:20px;background:var(--line);margin:0 4px}
+@media (max-width:760px){.cb .lbl{display:none}}
+
+.body{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:0}
+@media (max-width:640px){.body{grid-template-columns:1fr}.navpane{display:none}}
+.navpane{border-right:1px solid var(--line);overflow:auto;padding:6px 4px;font-size:13px}
+.ng{margin-bottom:6px}
+.ni{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;padding:4px 6px;border-radius:6px;text-align:left;white-space:nowrap;color:var(--ink)}
+.ni:hover{background:var(--hover)}
+.ni.on{background:var(--sel)}
+.ni.drop{outline:2px dashed var(--accent)}
+.ni .tw{width:12px;color:var(--muted);font-size:10px;text-align:center;flex:none}
+.ni .pin{margin-left:auto;color:var(--muted)}
+.ni span.n{overflow:hidden;text-overflow:ellipsis}
+.nhead{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px 2px}
+
+.list{overflow:auto;position:relative;min-width:0;outline:none}
+.lhead,.row{display:grid;grid-template-columns:minmax(180px,2.4fr) 130px 150px 80px;align-items:center;gap:8px;padding:0 10px}
+.lhead{position:sticky;top:0;background:var(--win);border-bottom:1px solid var(--line);z-index:1}
+.lhead button{border:0;background:none;text-align:left;padding:6px 2px;font-size:12px;color:var(--muted);border-radius:4px}
+.lhead button:hover{background:var(--hover)}
+.lhead button.sz{text-align:right}
+.row{height:30px;border:1px solid transparent;border-radius:4px;margin:1px 4px;font-size:13px;cursor:default;user-select:none}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--sel);border-color:var(--sel-line)}
+.row.cut{opacity:.5}
+.row.drop{outline:2px dashed var(--accent)}
+.row .nm{display:flex;align-items:center;gap:7px;min-width:0}
+.row .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .d,.row .ty{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.row .s{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px}
+.row .more{opacity:0;border:0;background:none;border-radius:4px;padding:0 4px;margin-left:auto}
+.row:hover .more,.row.sel .more,.tile:hover .more{opacity:1}
+@container (max-width:760px){.body{grid-template-columns:155px minmax(0,1fr)}.lhead,.row{grid-template-columns:minmax(140px,1fr) 118px 62px}.row .ty,.lhead .ht{display:none}.cb .lbl{display:none}.search{width:120px}}
+@container (max-width:480px){.body{grid-template-columns:1fr}.navpane{display:none}.lhead,.row{grid-template-columns:minmax(140px,1fr) 62px}.row .d,.lhead .hd{display:none}}
+.rename{width:100%;border:1px solid var(--accent);border-radius:3px;padding:1px 4px;background:var(--win)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;padding:10px}
+.tile{display:grid;justify-items:center;gap:4px;padding:10px 6px;border:1px solid transparent;border-radius:6px;text-align:center;font-size:12.5px;user-select:none;position:relative}
+.tile:hover{background:var(--hover)}
+.tile.sel{background:var(--sel);border-color:var(--sel-line)}
+.tile.cut{opacity:.5}
+.tile.drop{outline:2px dashed var(--accent)}
+.tile svg.ic{width:48px;height:48px}
+.tile .tn{word-break:break-word;max-width:100%}
+.tile .more{position:absolute;top:2px;right:2px;opacity:0;border:0;background:none}
+.empty{padding:40px 20px;color:var(--muted);text-align:center}
+.drives{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;padding:12px}
+.drv{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;padding:10px;border:1px solid transparent;border-radius:8px;user-select:none}
+.drv:hover{background:var(--hover)}
+.drv.sel{background:var(--sel);border-color:var(--sel-line)}
+.drv svg.ic{width:40px;height:40px}
+.bar{height:8px;background:var(--line);border-radius:2px;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;background:var(--accent)}
+.status{display:flex;gap:14px;align-items:center;padding:4px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);min-height:28px}
+.status .vt{margin-left:auto;display:flex;gap:2px}
+.status .vt button{border:0;background:none;border-radius:4px;padding:2px 5px}
+.status .vt button.on{background:var(--sel)}
+
+/* Taskleiste */
+.taskbar{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--pane);border-top:1px solid var(--line);position:relative}
+.tbb{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:5px 10px;border-radius:6px;font-size:13px}
+.tbb:hover{background:var(--hover)}
+.tbb.win2{background:var(--hover)}
+.clock{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.startmenu{position:absolute;bottom:46px;left:8px;width:320px;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:14px;z-index:30}
+.startmenu h4{margin:0 0 8px;font-size:13px}
+.spins{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.spin{display:grid;justify-items:center;gap:4px;border:0;background:none;padding:8px 4px;border-radius:6px;font-size:12px;text-align:center}
+.spin:hover{background:var(--hover)}
+.spin svg.ic{width:30px;height:30px}
+
+/* Kontextmenü */
+.cm{position:fixed;z-index:60;min-width:250px;background:var(--win);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px;font-size:13px}
+.cm .mi{position:relative}
+.cm .mb{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px;color:var(--ink);white-space:nowrap}
+.cm .mb:hover,.cm .mi:focus-within > .mb{background:var(--hover)}
+.cm .mb:disabled{opacity:.4;cursor:default}
+.cm .mb.bold{font-weight:700}
+.cm .mb.third{color:var(--muted)}
+.cm .mb .sc{margin-left:auto;padding-left:20px;color:var(--muted);font-size:12px}
+.cm .mb .ar{margin-left:auto;padding-left:16px;color:var(--muted)}
+.cm .mb .ck{width:14px;display:inline-block}
+.cm .sepl{height:1px;background:var(--line);margin:4px 6px}
+.cm .sub{display:none;position:absolute;left:100%;top:-5px;min-width:220px;background:var(--win);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px}
+.cm .sub.left{left:auto;right:100%}
+.cm .mi:hover > .sub,.cm .mi:focus-within > .sub{display:block}
+.cm .tag3{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;color:var(--muted)}
+.cminfo{border-top:1px solid var(--line);margin-top:4px;padding:8px 10px 6px;font-size:12px;color:var(--muted);max-width:330px;white-space:normal;min-height:3.2em}
+.cminfo b{color:var(--ink)}
+
+/* Dialog */
+.ov{position:fixed;inset:0;background:rgba(10,15,20,.38);display:grid;place-items:center;z-index:80;padding:16px}
+.dlg{background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);width:min(560px,100%);max-height:90vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.dlg header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.dlg header button{margin-left:auto;border:0;background:none;border-radius:4px;padding:2px 8px}
+.dlg .db{padding:14px;overflow:auto;display:grid;gap:10px}
+.dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;word-break:break-all}
+.doc{border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--pane);font-size:13.5px;white-space:pre-wrap}
+.apphdr{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.photo{height:220px;border-radius:6px;display:grid;align-content:end;padding:10px;color:#fff;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.term{background:#0c0c0c;color:#d4d4d4;font-family:var(--font-mono);font-size:12.5px;border-radius:6px;padding:10px;height:300px;overflow:auto;white-space:pre}
+.term input{background:transparent;border:0;color:#d4d4d4;font-family:var(--font-mono);font-size:12.5px;outline:none;width:60%}
+.dlg select,.dlg input[type=text]{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--win)}
+.shares{display:grid;gap:4px}
+.shares div{display:flex;gap:8px;align-items:center;padding:4px 8px;background:var(--pane);border-radius:6px}
+.ver{display:grid;gap:6px}
+.ver label{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:6px}
+
+.toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:90;max-width:360px}
+.toast{background:var(--win);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;box-shadow:var(--shadow);padding:10px 12px;font-size:13px;animation:tin .2s ease-out}
+.toast.ok{border-left-color:var(--ok)}
+.toast.bad{border-left-color:var(--bad)}
+@keyframes tin{from{transform:translateY(8px);opacity:.3}to{transform:none;opacity:1}}
+
+/* Seitenpanel */
+.side{background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);display:grid;grid-template-rows:auto minmax(0,1fr);max-height:calc(620px + 46px + 2px);min-height:0}
+@media (max-width:1100px){.side{max-height:none}}
+.stabs{display:flex;border-bottom:1px solid var(--line)}
+.stabs button{flex:1;border:0;background:none;padding:10px 6px;font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent}
+.stabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.spanel{overflow:auto;padding:12px;display:grid;gap:10px;align-content:start}
+.prog{display:grid;gap:4px}
+.prog .bar{height:8px}
+.prog .bar i{background:var(--ok)}
+details.lvl{border:1px solid var(--line);border-radius:8px}
+details.lvl summary{display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:pointer;font-weight:600;list-style:none}
+details.lvl summary::-webkit-details-marker{display:none}
+details.lvl summary .lnum{font-family:var(--font-mono);font-size:11px;background:var(--pane);border-radius:4px;padding:1px 6px;color:var(--muted)}
+details.lvl summary .lst{margin-left:auto;font-size:12px;color:var(--muted);font-weight:400}
+details.lvl.done summary .lnum{background:var(--ok);color:#fff}
+details.lvl[open] summary{border-bottom:1px solid var(--line)}
+.lvlintro{font-size:12.5px;color:var(--muted);padding:8px 10px 0}
+.tasks{list-style:none;margin:0;padding:6px 8px 10px;display:grid;gap:6px}
+.tasks li{display:grid;grid-template-columns:20px 1fr;gap:6px;font-size:13px}
+.tasks .bx{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--line);display:grid;place-items:center;margin-top:1px}
+.tasks li.ok .bx{background:var(--ok);border-color:var(--ok);color:#fff}
+.tasks li.ok .tt{color:var(--muted)}
+.tasks li.badt .bx{border-color:var(--bad);color:var(--bad)}
+.tasks .cnt{font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-left:4px}
+.hint{border:0;background:none;color:var(--accent);padding:0;font-size:12px;text-decoration:underline}
+.hinttxt{font-size:12px;background:var(--warn-soft);border-radius:6px;padding:6px 8px;margin-top:4px}
+.qin{display:flex;gap:6px;margin-top:4px}
+.qin input{flex:1;border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:var(--win);min-width:0}
+.lex{display:grid;gap:6px}
+.lexi{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:3px}
+.lexi.used{border-color:var(--ok);background:var(--ok-soft)}
+.lexi .lt{display:flex;gap:6px;align-items:center;font-weight:600;font-size:13px}
+.lexi .lt .k{margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--muted);font-weight:400}
+.lexi p{margin:0;font-size:12.5px;color:var(--muted)}
+.lexi.used p{color:var(--ink)}
+.chk{display:grid;gap:8px}
+.met{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;border-left-width:4px}
+.met.ok{border-left-color:var(--ok)}
+.met.warn{border-left-color:var(--warn)}
+.met.bad{border-left-color:var(--bad)}
+.met b{font-family:var(--font-mono);font-size:15px}
+.met small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.cert{border:2px solid var(--ok);border-radius:10px;padding:14px;background:var(--ok-soft);display:grid;gap:6px}
+.cert h3{margin:0;font-family:var(--font-display)}
+.note{font-size:12px;color:var(--muted)}
+.dragghost{position:fixed;pointer-events:none;z-index:100;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:3px 8px;font-size:12px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="var(--folder)" d="M2.5 6.2A1.7 1.7 0 0 1 4.2 4.5h5c.45 0 .88.18 1.2.5l1.4 1.4h8a1.7 1.7 0 0 1 1.7 1.7v10.2a1.7 1.7 0 0 1-1.7 1.7H4.2a1.7 1.7 0 0 1-1.7-1.7z"/><path fill="#fff" opacity=".25" d="M2.5 9h19v1.2h-19z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path fill="var(--win)" stroke="var(--muted)" stroke-width="1.2" stroke-linejoin="round" d="M5.5 2.5h9l4.5 4.5v14.5h-13.5z"/><path fill="none" stroke="var(--muted)" stroke-width="1.2" d="M14.5 2.5v4.5h4.5"/><rect x="3" y="12" width="12" height="6" rx="1.2" fill="var(--c,#888)"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#8fb8e6"/><path fill="#2f7d4f" d="M3 17l5-6 4 4 3-3 6 6v.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="8.5" r="2" fill="#f7d24a"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="2" fill="var(--pane)" stroke="var(--muted)" stroke-width="1.3"/><rect x="5" y="11" width="9" height="2" rx="1" fill="var(--accent)"/><circle cx="18" cy="12" r="1.1" fill="#3bb36b"/></symbol>
+  <symbol id="i-usb" viewBox="0 0 24 24"><rect x="5" y="9" width="14" height="10" rx="2" fill="var(--pane)" stroke="var(--muted)" stroke-width="1.3"/><rect x="8" y="4" width="8" height="5" fill="none" stroke="var(--muted)" stroke-width="1.3"/><rect x="9.5" y="5.5" width="1.5" height="1.5" fill="var(--muted)"/><rect x="13" y="5.5" width="1.5" height="1.5" fill="var(--muted)"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5" fill="#4d9fe0"/><path d="M9 20h6M12 16v4" stroke="var(--muted)" stroke-width="1.6"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" d="M5 7h14l-1.3 13H6.3zM9 7V4.5h6V7M3.5 7h17"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="#f2b400" d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M14.5 3l6.5 6.5-2.2.6-3.6 3.6.4 4.3-1.5 1.5-4-4L5 20.6 3.4 19l5.1-5.1-4-4L6 8.4l4.3.4L14 5.2z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path fill="#8a6ad1" d="M4 4h4v16H4zM9.5 4h4v16h-4z"/><path fill="#c39bff" d="M15 5.3l3.6-1 3.4 14.7-3.7.9z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><path fill="currentColor" d="M2.5 19c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5z"/><circle cx="17" cy="9" r="2.5" fill="currentColor" opacity=".7"/><path fill="currentColor" opacity=".7" d="M16.5 13.2c2.6 0 4.6 1.6 5 4.8h-4.4a7 7 0 0 0-2.1-4.6z"/></symbol>
+  <symbol id="i-lnk" viewBox="0 0 24 24"><rect x="1" y="13" width="10" height="10" rx="1.5" fill="#fff" stroke="#555"/><path d="M4 20l4.5-4.5M5.5 15.5h3v3" fill="none" stroke="#0f6cbd" stroke-width="1.6"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17.5" cy="17.5" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 15.5L18 4M15.5 15.5L6 4" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="9" y="2.5" width="6" height="4" rx="1" fill="var(--win)" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-rename" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 4v16M12 4h4M12 20h4" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-del" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5 7h14l-1.2 13.5H6.2zM9 7V4h6v3M3.5 7h17M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-view" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="4" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13" stroke="currentColor" stroke-width="1.6"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 5L7.5 12l7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 14.5L12 7.5l7 7M12 8v12" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2" fill="#1e1e1e"/><path d="M6 9l3 3-3 3M11 15h6" fill="none" stroke="#e0e0e0" stroke-width="1.6"/></symbol>
+  <symbol id="i-start" viewBox="0 0 24 24"><rect x="3" y="3" width="8.3" height="8.3" fill="#0f78d4"/><rect x="12.7" y="3" width="8.3" height="8.3" fill="#0f78d4"/><rect x="3" y="12.7" width="8.3" height="8.3" fill="#0f78d4"/><rect x="12.7" y="12.7" width="8.3" height="8.3" fill="#0f78d4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-versions" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+</svg>
+
+<div class="head">
+  <div>
+    <div class="chips"><span class="chip">Wirtschaftsinformatik · Jahrgangsstufe 9</span><span class="chip">LB 1 · Daten übersichtlich organisieren</span><span class="chip">Simulation · nichts auf deinem Rechner wird verändert</span></div>
+    <h1>Explorer-Werkstatt: Lenas Datenchaos</h1>
+    <p>Lena hat über Jahre alles in „Downloads“ und „Bilder“ fallen lassen. Räum in sieben Stufen auf und probiere dabei jede Funktion des Explorers aus. <strong>Rechtsklick</strong> (oder <span aria-label="Mehr-Knopf">⋯</span>) öffnet das Kontextmenü, Doppelklick öffnet, Dateien lassen sich mit der Maus in Ordner ziehen.</p>
+  </div>
+  <div class="headbtns">
+    <button class="btn" type="button" id="resetAll">Übung zurücksetzen</button>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="desk">
+    <div class="wins" id="wins"></div>
+    <div class="taskbar">
+      <button class="tbb" type="button" id="startBtn" aria-haspopup="true"><svg class="ic"><use href="#i-start"/></svg>Start</button>
+      <button class="tbb" type="button" id="tbExp"><svg class="ic"><use href="#i-folder"/></svg>Explorer</button>
+      <button class="tbb" type="button" id="tbExp2" hidden><svg class="ic"><use href="#i-folder"/></svg>Explorer (2)</button>
+      <span class="clock" id="clock">02.12.2026</span>
+      <div class="startmenu" id="startMenu" hidden>
+        <h4>An „Start“ angeheftet</h4>
+        <div class="spins" id="startPins"></div>
+        <p class="note" style="margin:10px 0 0">Hier erscheinen Ordner, die du mit „An „Start“ anheften“ angeheftet hast. Im echten Windows liegen sie im Startmenü.</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side" aria-label="Aufträge und Hilfen">
+    <div class="stabs" role="tablist">
+      <button role="tab" aria-selected="true" data-st="auf" type="button">Aufträge</button>
+      <button role="tab" aria-selected="false" data-st="lex" type="button">Explorer-Lexikon <span id="lexCount"></span></button>
+      <button role="tab" aria-selected="false" data-st="chk" type="button">Ordnungs-Check</button>
+    </div>
+    <div class="spanel" id="sp-auf"></div>
+    <div class="spanel" id="sp-lex" hidden></div>
+    <div class="spanel" id="sp-chk" hidden></div>
+  </aside>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const coll = new Intl.Collator("de", {numeric:true, sensitivity:"base"});
+const KEY = "win9-explorer-werkstatt-v1";
+let S;                 // gespeicherter Zustand (Dateisystem, Fortschritt)
+let W = [];            // Fenster (nicht gespeichert)
+let activeW = 0;
+let CLIP = null;       // {mode:'copy'|'cut', ids:[]}
+let doneBefore = null;
+
+/* ================= Lexikon ================= */
+const LEX = {
+  open:["Öffnen","Ordner: hineinwechseln. Datei: mit dem Standardprogramm öffnen. Doppelklick macht dasselbe.","Enter"],
+  openWith:["Öffnen mit …","Datei mit einem anderen Programm öffnen als dem Standardprogramm, z. B. ein Foto mit Paint statt mit der Fotos-App.",""],
+  newTab:["In neuer Registerkarte öffnen","Öffnet den Ordner in einem neuen Tab im selben Fenster. So hast du mehrere Ordner griffbereit, ohne viele Fenster.","Strg+T"],
+  newWin:["In neuem Fenster öffnen","Öffnet ein zweites Explorer-Fenster. Praktisch, um Dateien von einem Fenster ins andere zu ziehen.","Strg+N"],
+  pinQuick:["An Schnellzugriff anheften","Der Ordner erscheint oben links unter „Schnellzugriff“. Ordner, die du ständig brauchst, erreichst du so mit einem Klick.",""],
+  unpinQuick:["Aus Schnellzugriff entfernen","Nimmt den Ordner aus dem Schnellzugriff. Der Ordner selbst bleibt erhalten, nur die Abkürzung verschwindet.",""],
+  terminal:["In Terminal öffnen","Öffnet eine Kommandozeile in diesem Ordner. Profis steuern den Rechner hier mit Befehlen wie dir oder cd.",""],
+  share:["Zugriff gewähren auf","Gibt anderen Personen im Netzwerk Rechte an einem Ordner oder einer Datei: nur Lesen oder Lesen/Schreiben (Bearbeiten).",""],
+  versions:["Vorgängerversionen wiederherstellen","Holt eine ältere Fassung einer Datei zurück, z. B. wenn sie versehentlich überschrieben wurde. Funktioniert nur, wenn der Dateiversionsverlauf bzw. eine Sicherung eingeschaltet ist.",""],
+  library:["In Bibliothek aufnehmen","Bibliotheken fassen Ordner von verschiedenen Orten unter einem Namen zusammen (z. B. „Bilder“). Die Dateien bleiben, wo sie sind.",""],
+  pinStart:["An „Start“ anheften","Legt den Ordner als Kachel ins Startmenü. Damit öffnest du ihn direkt über den Start-Knopf.",""],
+  copyPath:["Als Pfad kopieren","Kopiert den vollständigen Pfad (z. B. \"C:\\Users\\Lena\\Downloads\\Scan0007.pdf\") in die Zwischenablage, um ihn in ein Dokument oder eine Nachricht einzufügen.","Strg+Umschalt+C"],
+  sendTo:["Senden an","Schnellweg zu häufigen Zielen: als ZIP-Archiv packen, Verknüpfung auf den Desktop legen, auf einen USB-Stick kopieren oder per E-Mail verschicken.",""],
+  cut:["Ausschneiden","Merkt die Auswahl zum Verschieben vor. Erst mit „Einfügen“ wird sie wirklich an den neuen Ort verschoben.","Strg+X"],
+  copy:["Kopieren","Merkt die Auswahl als Kopie vor. Nach „Einfügen“ gibt es die Datei zweimal: am alten und am neuen Ort.","Strg+C"],
+  paste:["Einfügen","Fügt ausgeschnittene oder kopierte Dateien im aktuellen Ordner ein. Gibt es den Namen schon, hängt Windows „- Kopie“ an.","Strg+V"],
+  shortcut:["Verknüpfung erstellen","Legt einen Verweis (Pfeil-Symbol) an, der auf das Original zeigt. Die Datei existiert weiterhin nur einmal. Löschst du die Verknüpfung, bleibt das Original.",""],
+  del:["Löschen","Verschiebt die Auswahl in den Papierkorb. Von dort kannst du sie wiederherstellen. Achtung: Auf USB-Sticks wird sofort endgültig gelöscht.","Entf"],
+  rename:["Umbenennen","Ändert den Namen. Verboten sind \\ / : * ? \" < > | . Die Dateiendung (.pdf, .docx) sollte gleich bleiben.","F2"],
+  props:["Eigenschaften","Zeigt Größe, Ort, Datum und Details, bei Fotos z. B. Aufnahmedatum und Aufnahmeort. Bei Ordnern: wie viele Dateien enthalten sind.","Alt+Enter"],
+  newFolder:["Neu › Ordner","Legt einen neuen Ordner im aktuellen Ordner an und lässt dich ihn gleich benennen.","Strg+Umschalt+N"],
+  sort:["Sortieren nach","Ordnet die Liste nach Name, Änderungsdatum, Typ oder Größe. Ein Klick auf eine Spaltenüberschrift macht dasselbe, ein zweiter Klick dreht die Reihenfolge um.",""],
+  view:["Ansicht","Wechselt zwischen Details (Liste mit Spalten) und großen Symbolen. Hier kannst du auch die Dateinamenerweiterungen ein- und ausblenden.",""],
+  restore:["Wiederherstellen (Papierkorb)","Holt eine gelöschte Datei aus dem Papierkorb an ihren ursprünglichen Ort zurück.",""],
+  emptyBin:["Papierkorb leeren","Löscht alles im Papierkorb endgültig. Danach gibt es kein Zurück mehr.",""],
+  search:["Suchen","Durchsucht den aktuellen Ordner samt Unterordnern nach Namen. Gute Dateinamen machen die Suche erst nützlich.",""],
+  drag:["Ziehen und Ablegen","Dateien mit der Maus in einen Ordner ziehen. Auf demselben Laufwerk wird verschoben, auf ein anderes Laufwerk (z. B. USB-Stick) wird kopiert. Mit gedrückter Strg-Taste wird immer kopiert.",""],
+  multi:["Mehrfachauswahl","Strg+Klick wählt einzelne Dateien zusätzlich aus, Umschalt+Klick einen ganzen Bereich, Strg+A alles. Dann kannst du alle auf einmal verschieben.","Strg+A"],
+  third:["Einträge anderer Programme","VLC, 7-Zip, Synology Drive oder Claude Code fügen eigene Einträge ins Kontextmenü ein. Deshalb sieht das Menü auf jedem Rechner etwas anders aus.",""]
+};
+
+/* ================= Dateisystem ================= */
+const TYPES = {pdf:["PDF-Dokument","#d13438"],docx:["Microsoft Word-Dokument","#2b7cd3"],xlsx:["Microsoft Excel-Arbeitsblatt","#1f8a4c"],
+  pptx:["Microsoft PowerPoint-Präsentation","#d35230"],jpg:["JPG-Datei","#8764b8"],jpeg:["JPEG-Datei","#8764b8"],png:["PNG-Datei","#8764b8"],
+  mp3:["MP3-Datei","#e3008c"],exe:["Anwendung","#5c6670"],zip:["ZIP-komprimierter Ordner","#c19c00"],txt:["Textdokument","#7a7a7a"],lnk:["Verknüpfung","#0f6cbd"],dll:["Anwendungserweiterung","#5c6670"]};
+const DISPLAY = {"Users":"Benutzer","Program Files":"Programme"};
+const SUBJ = {Deutsch:/^deutsch/i, Mathematik:/^mathe/i, Physik:/^physik/i, WIn:/^(win|wirtschaftsinf)/i};
+
+function extOf(name){ const i=name.lastIndexOf("."); return i>0 ? name.slice(i+1).toLowerCase() : ""; }
+function dn(n){ return DISPLAY[n.name] || n.name; }
+
+function initState(){
+  S = {seq:1, nodes:{}, quick:["desktop","downloads","dokumente","bilder"], libs:{Dokumente:["dokumente"],Bilder:["bilder"],Musik:["musik"],Videos:["videos"]},
+       startPins:[], flags:{}, lex:{}, answers:{}, showExt:true, view:"details", sort:{key:"name",dir:1}, exp:{c:1,users:1,lena:1}, lost:[]};
+  const add = (id,name,type,parent,o={}) => {
+    const n = {id,name,type,parent,size:o.size||0,mtime:o.mtime||"2026-09-01T08:00",meta:o.meta||{}};
+    if(type!=="file") n.kids=[];
+    S.nodes[id]=n; if(parent) S.nodes[parent].kids.push(id); return n;
+  };
+  add("pc","Dieser PC","pc",null);
+  add("bin","Papierkorb","bin",null);
+  add("c","Lokaler Datenträger (C:)","drive","pc",{meta:{letter:"C:",cap:256e9,used:118e9}});
+  add("f","USB-Stick (F:)","drive","pc",{meta:{letter:"F:",cap:32e9,used:2.1e9,usb:true}});
+  add("win","Windows","folder","c",{meta:{system:true}});
+  add("progf","Program Files","folder","c",{meta:{system:true}});
+  add("sys32","System32","folder","win",{meta:{system:true}});
+  add("kdll","kernel32.dll","file","sys32",{size:735232,mtime:"2026-10-14T03:12",meta:{system:true}});
+  add("offc","Microsoft Office","folder","progf",{meta:{system:true}});
+  add("vlcf","VideoLAN","folder","progf",{meta:{system:true}});
+  add("users","Users","folder","c",{meta:{system:true}});
+  add("lena","Lena","folder","users",{meta:{system:true}});
+  for(const [id,nm] of [["desktop","Desktop"],["dokumente","Dokumente"],["downloads","Downloads"],["bilder","Bilder"],["musik","Musik"],["videos","Videos"]])
+    add(id,nm,"folder","lena",{meta:{system:true,known:true}});
+  add("usb_alt","Fotos_alt","folder","f");
+  add("usb_a","Bewerbungsfoto.jpg","file","usb_alt",{size:1830123,mtime:"2025-03-02T15:10",meta:{kind:"usb"}});
+
+  const file = (id,name,parent,size,mtime,meta) => { meta.ext0 = extOf(name); return add(id,name,"file",parent,{size,mtime,meta}); };
+  // Schuldateien im Download-Ordner
+  const sch = [
+    ["s_scan7","Scan0007.pdf",412331,"2026-11-16T14:02","WIn","2026-11-16","Wirtschaftsinformatik · Arbeitsblatt\n„Wie verwalte ich meine Dateien sinnvoll?“\nDatum: 16.11.2026\n\n1. Erkläre den Begriff Baumstruktur …"],
+    ["s_scan8","Scan0008.pdf",389004,"2026-10-06T13:40","WIn","2026-10-06","Wirtschaftsinformatik · Arbeitsblatt\n„Netzwerktopologien im Vergleich“ (Stern, Bus, Ring)\nDatum: 06.10.2026"],
+    ["s_prot","5.10.2026 Protokoll.docx",23110,"2026-10-05T16:20","WIn","2026-10-05","Protokoll der WIn-Stunde vom 05.10.2026\nThema: Client-Server-Prinzip\nProtokollantin: Lena"],
+    ["s_neu2","neu (2).docx",31944,"2026-11-10T19:31","Deutsch","2026-11-10","Handout zum Referat „Klimawandel“ – Version 2 (überarbeitet)\nDeutsch, 10.11.2026"],
+    ["s_halt","handout_alt.docx",28761,"2026-11-03T17:05","Deutsch","2026-11-03","Handout zum Referat „Klimawandel“ – Version 1 (erste Fassung)\nDeutsch, 03.11.2026"],
+    ["s_ref","Referat final NEU (2).pptx",5320771,"2026-11-12T21:48","Deutsch","2026-11-12","PowerPoint · Referat „Klimawandel“ · 12 Folien\nStand: 12.11.2026"],
+    ["s_ged","Gedichtanalyse Entwurf.docx",0,"2026-11-29T20:15","Deutsch","2026-10-21","(Dieses Dokument ist leer.)\n\nLenas kleiner Bruder hat die Datei am 29.11. aus Versehen mit einem leeren Dokument überschrieben."],
+    ["s_dok1","Dokument1.docx",19456,"2026-11-18T18:02","Physik","2026-11-18","Physik-Hausaufgabe: Hebelgesetz\nAufgabe 3 und 4, S. 87\nDatum: 18.11.2026"],
+    ["s_mess","Physik Versuch Messwerte.xlsx",14212,"2026-11-25T11:30","Physik","2026-11-25","Messwerte Fadenpendel (Versuch vom 25.11.2026)\nLänge | Periodendauer …"],
+    ["s_mathe","Mathe.pdf",254890,"2026-10-15T15:44","Mathematik","2026-10-15","Lösungen Kapitel 3: Terme und Gleichungen\nausgeteilt am 15.10.2026"],
+    ["s_form","Formeln Geometrie.pdf",188120,"2026-09-29T12:10","Mathematik","2026-09-29","Formelsammlung Geometrie (Kreis, Prisma, Zylinder)\nStand 29.09.2026"]
+  ];
+  for(const [id,nm,sz,mt,subj,date,content] of sch) file(id,nm,"downloads",sz,mt,{kind:"school",subj,date,content});
+  S.nodes.s_ged.meta.versions = [
+    {date:"2026-10-21T18:40",size:18432,content:"Gedichtanalyse „Der Panther“ (Rainer Maria Rilke)\n\nEinleitung: Das Gedicht beschreibt einen Panther im Pariser Zoo …\nHauptteil: Strophe 1 …\nSchluss: …\n\nDeutsch, 21.10.2026"},
+    {date:"2026-10-19T17:05",size:7210,content:"Notizen zur Gedichtanalyse (erste Ideen)\n– Käfig, Stäbe, Müdigkeit …"}
+  ];
+  // Datenmüll
+  file("j_math1","Mathe(1).pdf","downloads",254890,"2026-10-15T15:45",{kind:"junk",why:"doppelt heruntergeladen",content:"Lösungen Kapitel 3: Terme und Gleichungen\n(identisch mit Mathe.pdf)"});
+  file("j_kop","Kopie von Dokument1.docx","downloads",19456,"2026-11-18T18:05",{kind:"junk",why:"Kopie",content:"Physik-Hausaufgabe: Hebelgesetz (identisch mit Dokument1.docx)"});
+  file("j_vlc","vlc-3.0.21-win64.exe","downloads",44012544,"2026-09-12T10:03",{kind:"junk",why:"Installationsprogramm",content:""});
+  file("j_chr","ChromeSetup.exe","downloads",1408000,"2026-09-03T09:12",{kind:"junk",why:"Installationsprogramm",content:""});
+  file("j_meme","Unbenannt.png","downloads",88210,"2026-11-21T22:40",{kind:"junk",why:"Meme",content:"Ein Meme mit einer Katze vor einem Laptop: „Ich, wenn ich meine Datei suche“."});
+  // Privates
+  file("p_rech","Rechnung_Handy.pdf","downloads",98112,"2026-11-02T08:15",{kind:"private",content:"Mobilfunk-Rechnung Oktober 2026\nBetrag: 12,99 €"});
+  file("p_tick","ticket_konzert.pdf","downloads",120554,"2026-10-28T19:02",{kind:"private",content:"E-Ticket · Konzert in München · 14.03.2027 · Stehplatz"});
+  file("m_song","song (3).mp3","downloads",6912110,"2026-08-30T12:00",{kind:"music",content:"Titel: Sommerlied · Interpret: Die Seebären · Album: Wellen (2025)"});
+  // Fotos
+  const photos = [
+    ["IMG_20240315_101233.jpg","2024-03-15T10:12","Deutsches Museum, München","Schulausflug","#4a6fa5,#9fb8d8"],
+    ["IMG_20240315_113508.jpg","2024-03-15T11:35","Deutsches Museum, München","Schulausflug","#5a7fa0,#c0cfe0"],
+    ["IMG_20240315_141945.jpg","2024-03-15T14:19","Englischer Garten, München","Schulausflug","#3f7a4a,#a6cf8f"],
+    ["IMG_20240816_153012.jpg","2024-08-16T15:30","Binz auf Rügen, Ostsee","Urlaub Ostsee","#2e86c1,#f3e1a6"],
+    ["IMG_20240817_093344.jpg","2024-08-17T09:33","Binz auf Rügen, Ostsee","Urlaub Ostsee","#3c8dbc,#e8d8a0"],
+    ["IMG_20240819_201102.jpg","2024-08-19T20:11","Sellin auf Rügen, Ostsee","Urlaub Ostsee","#d9822b,#2b4c7e"],
+    ["IMG_20260523_110511.jpg","2026-05-23T11:05","Sporthalle Burghausen","Sportverein","#c0392b,#f5d76e"],
+    ["IMG_20260523_143022.jpg","2026-05-23T14:30","Sporthalle Burghausen","Sportverein","#b03a2e,#f0c75e"],
+    ["IMG_20260712_174455.jpg","2026-07-12T17:44","Malcesine, Gardasee (Italien)","Urlaub Gardasee","#1f6f8b,#99e1d9"],
+    ["IMG_20260714_183205.jpg","2026-07-14T18:32","Malcesine, Gardasee (Italien)","Urlaub Gardasee","#e67e22,#6c3483"],
+    ["IMG_20260716_120931.jpg","2026-07-16T12:09","Riva del Garda (Italien)","Urlaub Gardasee","#2471a3,#a9dfbf"],
+    ["IMG_20260718_091512.jpg","2026-07-18T09:15","Monte Baldo (Italien)","Urlaub Gardasee","#5d6d7e,#d5dbdb"],
+    ["IMG_20261003_160140.jpg","2026-10-03T16:01","Burghausen","Geburtstag Mia","#e84393,#fdcb6e"],
+    ["IMG_20261003_172210.jpg","2026-10-03T17:22","Burghausen","Geburtstag Mia","#d63031,#ffeaa7"]
+  ];
+  photos.forEach(([nm,shot,place,event,col],i)=>file("ph"+i,nm,"bilder",2400000+i*137711,shot,{kind:"photo",shot,place,event,col,cam:"Smartphone-Kamera, 12 MP"}));
+  file("ph_wa","WhatsApp Image 2026-10-03 at 14.22.11.jpeg","downloads",312400,"2026-10-03T14:22",{kind:"photo",shot:"2026-10-03T14:22",place:"Burghausen",event:"Geburtstag Mia",col:"#e17055,#fab1a0",cam:"über WhatsApp empfangen"});
+  S.seq = 1;
+}
+
+const node = id => S.nodes[id];
+function newId(){ return "n" + (S.seq++); }
+function ancestors(id){ const a=[]; let n=node(id); while(n && n.parent){ a.push(n.parent); n=node(n.parent); } return a; }
+function inBin(id){ return id && (node(id)?.parent==="bin" || ancestors(id).includes("bin")); }
+function driveOf(id){ if(node(id)?.type==="drive") return id; return ancestors(id).find(a=>node(a)?.type==="drive") || null; }
+function isFolderish(n){ return n && (n.type==="folder"||n.type==="drive"||n.type==="pc"||n.type==="bin"); }
+function pathOf(id){
+  const n=node(id); if(!n) return "";
+  if(n.type==="pc") return "Dieser PC"; if(n.type==="bin") return "Papierkorb";
+  if(n.type==="drive") return n.meta.letter+"\\";
+  const parts=[]; let x=n;
+  while(x && x.type!=="drive"){ parts.unshift(x.name); x=node(x.parent); if(x && x.type==="bin") return "Papierkorb\\"+parts.join("\\"); }
+  return (x? x.meta.letter : "") + "\\" + parts.join("\\");
+}
+function sizeOf(id){ const n=node(id); if(!n) return 0; if(n.type==="file") return n.size; return (n.kids||[]).reduce((s,k)=>s+sizeOf(k),0); }
+function countOf(id){ const n=node(id); let f=0,d=0; (n.kids||[]).forEach(k=>{ const c=node(k); if(c.type==="file"){f++;} else {d++; const r=countOf(k); f+=r.f; d+=r.d;} }); return {f,d}; }
+function descendants(id){ const out=[]; (node(id).kids||[]).forEach(k=>{ out.push(k); if(node(k).kids) out.push(...descendants(k)); }); return out; }
+function findChild(pid,re){ const p=node(pid); if(!p||!p.kids) return null; return p.kids.find(k=>node(k).type==="folder" && re.test(node(k).name)) || null; }
+function typeLabel(n){ if(n.type==="folder") return "Dateiordner"; if(n.type==="drive") return n.meta.usb?"Wechseldatenträger":"Lokaler Datenträger"; const e=extOf(n.name); return TYPES[e]?TYPES[e][0]:(e?e.toUpperCase()+"-Datei":"Datei"); }
+function fmtSize(b){ if(b===0) return "0 KB"; return Math.ceil(b/1024).toLocaleString("de-DE")+" KB"; }
+function fmtBig(b){ const u=["Bytes","KB","MB","GB"]; let i=0,v=b; while(v>=1024&&i<3){v/=1024;i++;} return (i?v.toLocaleString("de-DE",{maximumFractionDigits:1}):v)+" "+u[i]+" ("+b.toLocaleString("de-DE")+" Bytes)"; }
+function fmtDate(s){ if(!s) return ""; const d=s.slice(0,10).split("-"); return `${d[2]}.${d[1]}.${d[0]} ${s.slice(11,16)}`; }
+function now(){ return "2026-12-02T"+new Date().toTimeString().slice(0,5); }
+function displayName(n){ if(n.type==="file" && extOf(n.name)==="lnk") return n.name.slice(0,-4); if(n.type==="file" && !S.showExt && TYPES[extOf(n.name)]) return n.name.replace(/\.[^.]+$/,""); return dn(n); }
+
+function iconFor(n, big){
+  if(!n) return "";
+  let s;
+  if(n.type==="folder") s=`<svg class="ic"><use href="#i-folder"/></svg>`;
+  else if(n.type==="drive") s=`<svg class="ic"><use href="#i-${n.meta.usb?"usb":"drive"}"/></svg>`;
+  else if(n.type==="pc") s=`<svg class="ic"><use href="#i-pc"/></svg>`;
+  else if(n.type==="bin") s=`<svg class="ic"><use href="#i-bin"/></svg>`;
+  else {
+    const e=extOf(n.name);
+    if(e==="lnk" && n.meta.target && node(n.meta.target)) { const t=node(n.meta.target); return `<span style="position:relative;display:inline-flex">${iconFor(t,big)}<svg class="ic" style="position:absolute;left:0;bottom:0;width:${big?20:9}px;height:${big?20:9}px"><use href="#i-lnk"/></svg></span>`; }
+    if(["jpg","jpeg","png"].includes(e)) s=`<svg class="ic"><use href="#i-img"/></svg>`;
+    else s=`<svg class="ic" style="--c:${(TYPES[e]||["","#888"])[1]}"><use href="#i-file"/></svg>`;
+  }
+  if(n.meta && n.meta.shares && Object.keys(n.meta.shares).length) s=`<span style="position:relative;display:inline-flex">${s}<svg class="ic" style="position:absolute;right:-3px;bottom:-2px;width:${big?18:10}px;height:${big?18:10}px;color:var(--accent)"><use href="#i-share"/></svg></span>`;
+  return s;
+}
+
+/* ================= Speichern ================= */
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function load(){ try{ const t=localStorage.getItem(KEY); if(t){ S=JSON.parse(t); return true; } }catch(e){} return false; }
+
+/* ================= Fenster ================= */
+function newWin(folder){ return {tabs:[{hist:[folder],pos:0}], active:0, sel:new Set(), anchor:null, search:"", renaming:null}; }
+function tab(w){ return W[w].tabs[W[w].active]; }
+function cur(w){ const t=tab(w); return t.hist[t.pos]; }
+function curNode(w){ const c=cur(w); if(String(c).startsWith("lib:")) return null; return node(c); }
+function go(w, id, push=true){
+  if(!String(id).startsWith("lib:") && (!node(id) || !isFolderish(node(id)))) return;
+  const t=tab(w);
+  if(push){ t.hist=t.hist.slice(0,t.pos+1); t.hist.push(id); t.pos=t.hist.length-1; }
+  W[w].sel.clear(); W[w].search=""; W[w].renaming=null;
+  if(id==="downloads") S.flags.visit_downloads=1;
+  render();
+}
+function fixWindows(){
+  // Fenster/Tabs auf gelöschte Ordner zurücksetzen
+  W.forEach(win=>win.tabs.forEach(t=>{
+    t.hist=t.hist.filter(h=>String(h).startsWith("lib:")||node(h)); if(!t.hist.length) t.hist=["pc"]; if(t.pos>=t.hist.length) t.pos=t.hist.length-1;
+  }));
+  W.forEach(win=>{ [...win.sel].forEach(id=>{ if(!node(id)) win.sel.delete(id); }); });
+}
+
+function children(w){
+  const c=cur(w);
+  if(String(c).startsWith("lib:")) return (S.libs[c.slice(4)]||[]).filter(id=>node(id));
+  const n=node(c); let ids=[...(n.kids||[])];
+  const q=W[w].search.trim().toLowerCase();
+  if(q) ids=descendants(c).filter(id=>node(id).name.toLowerCase().includes(q));
+  return ids;
+}
+function sorted(ids){
+  const {key,dir}=S.sort;
+  return ids.slice().sort((a,b)=>{
+    const A=node(a),B=node(b);
+    const fa=A.type!=="file", fb=B.type!=="file";
+    if(fa!==fb) return fa?-1:1;
+    let r=0;
+    if(key==="name") r=coll.compare(A.name,B.name);
+    else if(key==="date") r=(A.mtime||"").localeCompare(B.mtime||"");
+    else if(key==="type") r=coll.compare(typeLabel(A),typeLabel(B)) || coll.compare(A.name,B.name);
+    else if(key==="size") r=(A.size||0)-(B.size||0);
+    return r*dir;
+  });
+}
+
+/* ================= Rendern ================= */
+function render(){
+  fixWindows();
+  const box=$("#wins");
+  const keep={}; box.querySelectorAll(".win").forEach(el=>{ const w=el.dataset.w; keep[w]={l:el.querySelector(".list")?.scrollTop||0,n:el.querySelector(".navpane")?.scrollTop||0,c:cur(+w)}; });
+  const sideScroll=$("#sp-auf").scrollTop;
+  box.className="wins"+(W.length>1?" two":"");
+  box.innerHTML = W.map((_,i)=>winHTML(i)).join("");
+  box.querySelectorAll(".win").forEach(el=>{ const k=keep[el.dataset.w]; if(!k) return; el.querySelector(".navpane").scrollTop=k.n; if(k.c===cur(+el.dataset.w)) el.querySelector(".list").scrollTop=k.l; });
+  $("#tbExp2").hidden = W.length<2;
+  if(W.length>1) $("#tbExp2").classList.add("win2");
+  W.forEach((win,i)=>{ if(win.renaming){ const inp=$(`.win[data-w="${i}"] .rename`); if(inp){ inp.focus(); const v=inp.value, dot=v.lastIndexOf("."); inp.setSelectionRange(0, node(win.renaming).type==="file"&&dot>0?dot:v.length); } } });
+  renderStart();
+  renderSide();
+  $("#sp-auf").scrollTop=sideScroll;
+  save();
+}
+
+function winHTML(w){
+  const win=W[w], c=cur(w), t=tab(w);
+  const tabs = win.tabs.map((tb,i)=>{ const id=tb.hist[tb.pos]; const nm=String(id).startsWith("lib:")?id.slice(4):dn(node(id)); return `<button class="tab${i===win.active?" on":""}" type="button" data-act="tab" data-w="${w}" data-i="${i}" title="${esc(nm)}">${String(id).startsWith("lib:")?`<svg class="ic"><use href="#i-lib"/></svg>`:iconFor(node(id))}<span class="t">${esc(nm)}</span>${win.tabs.length>1?`<span class="x" role="button" aria-label="Registerkarte schließen" data-act="tabclose" data-w="${w}" data-i="${i}">✕</span>`:""}</button>`; }).join("");
+  // Brotkrumen
+  let crumbs="";
+  if(String(c).startsWith("lib:")) crumbs=`<button class="crumb" type="button" data-act="nav" data-w="${w}" data-id="${c}">Bibliotheken</button><span class="csep">›</span><button class="crumb" type="button">${esc(c.slice(4))}</button>`;
+  else {
+    const chain=[...ancestors(c).reverse(), c];
+    crumbs = chain.map(id=>`<button class="crumb" type="button" data-act="nav" data-w="${w}" data-id="${id}" data-drop="${id}">${esc(dn(node(id)))}</button>`).join(`<span class="csep">›</span>`);
+  }
+  const selIds=[...win.sel]; const has=selIds.length>0;
+  const cn=curNode(w);
+  const canNew = cn && (cn.type==="folder"||cn.type==="drive") && !cn.meta.system || (cn && cn.meta.known);
+  const cmd = `
+   <button class="cb" type="button" data-act="cmdNew" data-w="${w}" ${canNew?"":"disabled"} title="Neu (Strg+Umschalt+N)"><svg class="ic"><use href="#i-plus"/></svg><span class="lbl">Neu</span> ▾</button>
+   <span class="sp"></span>
+   <button class="cb" type="button" data-act="cut" data-w="${w}" ${has?"":"disabled"} title="Ausschneiden (Strg+X)"><svg class="ic"><use href="#i-cut"/></svg></button>
+   <button class="cb" type="button" data-act="copy" data-w="${w}" ${has?"":"disabled"} title="Kopieren (Strg+C)"><svg class="ic"><use href="#i-copy"/></svg></button>
+   <button class="cb" type="button" data-act="paste" data-w="${w}" ${CLIP&&canNew?"":"disabled"} title="Einfügen (Strg+V)"><svg class="ic"><use href="#i-paste"/></svg></button>
+   <button class="cb" type="button" data-act="rename" data-w="${w}" ${selIds.length===1?"":"disabled"} title="Umbenennen (F2)"><svg class="ic"><use href="#i-rename"/></svg></button>
+   <button class="cb" type="button" data-act="shareDlg" data-w="${w}" ${selIds.length===1?"":"disabled"} title="Zugriff gewähren auf"><svg class="ic"><use href="#i-share"/></svg></button>
+   <button class="cb" type="button" data-act="del" data-w="${w}" ${has?"":"disabled"} title="Löschen (Entf)"><svg class="ic"><use href="#i-del"/></svg></button>
+   <span class="sp"></span>
+   <button class="cb" type="button" data-act="cmdSort" data-w="${w}"><svg class="ic"><use href="#i-sort"/></svg><span class="lbl">Sortieren</span> ▾</button>
+   <button class="cb" type="button" data-act="cmdView" data-w="${w}"><svg class="ic"><use href="#i-view"/></svg><span class="lbl">Ansicht</span> ▾</button>
+   <button class="cb" type="button" data-act="cmdMore" data-w="${w}" title="Weitere Optionen"><svg class="ic"><use href="#i-more"/></svg></button>`;
+  const ids = sorted(children(w));
+  let list;
+  if(c==="pc" && !win.search){
+    list = `<div class="drives">${ids.map(id=>{ const d=node(id); const used=d.meta.used+sizeOf(id); const pct=Math.min(100,used/d.meta.cap*100);
+      return `<div class="drv${win.sel.has(id)?" sel":""}" data-item="${id}" data-w="${w}" data-drop="${id}" tabindex="-1">${iconFor(d,true)}<div><div>${esc(d.name)}</div><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div><div class="note">${((d.meta.cap-used)/1e9).toLocaleString("de-DE",{maximumFractionDigits:1})} GB frei von ${(d.meta.cap/1e9).toLocaleString("de-DE")} GB</div></div></div>`; }).join("")}</div>`;
+  } else if(!ids.length){
+    list = `<div class="empty">${win.search?"Keine Suchergebnisse.":c==="bin"?"Der Papierkorb ist leer.":"Dieser Ordner ist leer."}</div>`;
+  } else if(S.view==="details"){
+    const arrow = k => S.sort.key===k ? (S.sort.dir>0?" ▲":" ▼") : "";
+    const third = win.search ? "Ordner" : (c==="bin" ? "Ursprünglicher Ort" : "Typ");
+    list = `<div class="lhead"><button type="button" data-act="sortcol" data-k="name" data-w="${w}">Name${arrow("name")}</button><button type="button" class="hd" data-act="sortcol" data-k="date" data-w="${w}">Änderungsdatum${arrow("date")}</button><button type="button" class="ht" data-act="sortcol" data-k="type" data-w="${w}">${third}${arrow("type")}</button><button type="button" class="sz" data-act="sortcol" data-k="size" data-w="${w}">Größe${arrow("size")}</button></div>` +
+      ids.map(id=>{ const n=node(id); const cls=["row"]; if(win.sel.has(id)) cls.push("sel"); if(CLIP&&CLIP.mode==="cut"&&CLIP.ids.includes(id)) cls.push("cut");
+        const nm = win.renaming===id ? `<input class="rename" data-w="${w}" data-id="${id}" value="${esc(n.name)}" aria-label="Neuer Name">` : `<span>${esc(displayName(n))}</span>`;
+        const t3 = win.search ? esc(pathOf(n.parent)) : (c==="bin" ? esc(n.meta.origPath||"") : esc(typeLabel(n)));
+        return `<div class="${cls.join(" ")}" data-item="${id}" data-w="${w}" ${isFolderish(n)?`data-drop="${id}"`:""} draggable="${win.renaming===id?"false":"true"}" tabindex="-1"><div class="nm">${iconFor(n)}${nm}<button class="more" type="button" data-act="more" data-w="${w}" data-id="${id}" aria-label="Menü für ${esc(n.name)}"><svg class="ic"><use href="#i-more"/></svg></button></div><div class="d">${fmtDate(n.mtime)}</div><div class="ty">${t3}</div><div class="s">${n.type==="file"?fmtSize(n.size):""}</div></div>`; }).join("");
+  } else {
+    list = `<div class="grid">`+ids.map(id=>{ const n=node(id); const cls=["tile"]; if(win.sel.has(id)) cls.push("sel"); if(CLIP&&CLIP.mode==="cut"&&CLIP.ids.includes(id)) cls.push("cut");
+      const nm = win.renaming===id ? `<input class="rename" data-w="${w}" data-id="${id}" value="${esc(n.name)}" aria-label="Neuer Name">` : `<span class="tn">${esc(displayName(n))}</span>`;
+      return `<div class="${cls.join(" ")}" data-item="${id}" data-w="${w}" ${isFolderish(n)?`data-drop="${id}"`:""} draggable="${win.renaming===id?"false":"true"}" tabindex="-1">${iconFor(n,true)}${nm}<button class="more" type="button" data-act="more" data-w="${w}" data-id="${id}" aria-label="Menü"><svg class="ic"><use href="#i-more"/></svg></button></div>`; }).join("")+`</div>`;
+  }
+  const selSize = selIds.reduce((s,id)=>s+(node(id)&&node(id).type==="file"?node(id).size:0),0);
+  const status = `<span>${ids.length} ${ids.length===1?"Element":"Elemente"}</span>${has?`<span>${selIds.length} ${selIds.length===1?"Element":"Elemente"} ausgewählt${selSize?" ("+fmtBig(selSize).split(" (")[0]+")":""}</span>`:""}${CLIP?`<span>Zwischenablage: ${CLIP.ids.length} ${CLIP.mode==="cut"?"ausgeschnitten":"kopiert"}</span>`:""}
+    <span class="vt"><button type="button" data-act="setview" data-v="details" class="${S.view==="details"?"on":""}" title="Details"><svg class="ic"><use href="#i-list"/></svg></button><button type="button" data-act="setview" data-v="icons" class="${S.view==="icons"?"on":""}" title="Große Symbole"><svg class="ic"><use href="#i-view"/></svg></button></span>`;
+  return `<section class="win" data-w="${w}" aria-label="Explorer-Fenster ${w+1}">
+    <div class="tabs">${tabs}<button class="tabadd" type="button" data-act="tabadd" data-w="${w}" title="Neue Registerkarte (Strg+T)">+</button><span class="wtitle">${w===1?`<button class="wclose" type="button" data-act="wclose" title="Fenster schließen">✕</button>`:""}</span></div>
+    <div class="addr">
+      <button class="nav-b" type="button" data-act="back" data-w="${w}" ${t.pos>0?"":"disabled"} title="Zurück"><svg class="ic"><use href="#i-left"/></svg></button>
+      <button class="nav-b" type="button" data-act="fwd" data-w="${w}" ${t.pos<t.hist.length-1?"":"disabled"} title="Vorwärts"><svg class="ic"><use href="#i-right"/></svg></button>
+      <button class="nav-b" type="button" data-act="up" data-w="${w}" ${cn&&cn.parent?"":"disabled"} title="Nach oben (Alt+↑)"><svg class="ic"><use href="#i-up"/></svg></button>
+      <div class="crumbs">${crumbs}</div>
+      <input class="search" type="search" placeholder="${esc(c==="pc"?"Dieser PC":(cn?dn(cn):""))} durchsuchen" data-w="${w}" value="${esc(win.search)}" aria-label="Suchen">
+    </div>
+    <div class="cmd">${cmd}</div>
+    <div class="body">
+      <nav class="navpane" aria-label="Navigationsbereich">${navHTML(w)}</nav>
+      <div class="list" data-w="${w}" data-bg="1" tabindex="0">${list}</div>
+    </div>
+    <div class="status">${status}</div>
+  </section>`;
+}
+
+function navHTML(w){
+  const c=cur(w);
+  const item=(id,label,icon,extra="",depth=0,tw="")=>`<button class="ni${c===id?" on":""}" type="button" data-act="nav" data-w="${w}" data-id="${id}" ${String(id).startsWith("lib:")?"":`data-drop="${id}"`} style="padding-left:${6+depth*12}px">${tw}${icon}<span class="n">${esc(label)}</span>${extra}</button>`;
+  let h=`<div class="ng"><div class="nhead">Schnellzugriff</div>`;
+  h+=S.quick.filter(id=>node(id)&&!inBin(id)).map(id=>item(id,dn(node(id)),iconFor(node(id)),`<svg class="ic pin"><use href="#i-pin"/></svg>`)).join("");
+  h+=`</div><div class="ng"><div class="nhead">Bibliotheken</div>`;
+  h+=Object.keys(S.libs).map(k=>item("lib:"+k,k,`<svg class="ic"><use href="#i-lib"/></svg>`)).join("");
+  h+=`</div><div class="ng"><div class="nhead">Dieser PC</div>`;
+  const tree=(id,depth)=>{
+    const n=node(id); const kids=(n.kids||[]).filter(k=>isFolderish(node(k))).sort((a,b)=>coll.compare(node(a).name,node(b).name));
+    const open=!!S.exp[id];
+    const tw = kids.length ? `<span class="tw" data-act="exp" data-id="${id}" role="button" aria-label="${open?"zuklappen":"aufklappen"}">${open?"▾":"▸"}</span>` : `<span class="tw"></span>`;
+    let s=item(id,dn(n),iconFor(n),"",depth,tw);
+    if(open) kids.forEach(k=>{ s+=tree(k,depth+1); });
+    return s;
+  };
+  h+=item("pc","Dieser PC",`<svg class="ic"><use href="#i-pc"/></svg>`);
+  h+=tree("c",1)+tree("f",1);
+  h+=`</div><div class="ng">`+item("bin","Papierkorb",`<svg class="ic"><use href="#i-bin"/></svg>`,node("bin").kids.length?`<span class="pin note">${node("bin").kids.length}</span>`:"")+`</div>`;
+  return h;
+}
+
+function renderStart(){
+  const pins=S.startPins.filter(id=>node(id)&&!inBin(id));
+  $("#startPins").innerHTML = pins.length ? pins.map(id=>`<button class="spin" type="button" data-act="startopen" data-id="${id}">${iconFor(node(id),true)}${esc(dn(node(id)))}</button>`).join("") : `<p class="note" style="grid-column:1/-1;margin:0">Noch nichts angeheftet.</p>`;
+}
+
+/* ================= Toasts & Dialoge ================= */
+function toast(msg, kind=""){
+  const box=$("#toasts"); const t=document.createElement("div"); t.className="toast "+kind; t.innerHTML=msg; box.appendChild(t);
+  while(box.children.length>3) box.firstElementChild.remove();
+  setTimeout(()=>t.remove(), 3800);
+}
+function dialog(title, body, buttons=[{label:"OK",primary:true}], onMount){
+  closeMenu();
+  const ov=document.createElement("div"); ov.className="ov";
+  ov.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header>${esc(title)}<button type="button" data-x aria-label="Schließen">✕</button></header><div class="db">${body}</div><footer></footer></div>`;
+  const close=()=>{ ov.remove(); };
+  buttons.forEach(b=>{ const bt=document.createElement("button"); bt.type="button"; bt.className="btn"+(b.primary?" primary":""); bt.textContent=b.label;
+    bt.addEventListener("click",()=>{ const keep = b.onClick ? b.onClick(ov)===false : false; if(!keep) close(); }); ov.querySelector("footer").appendChild(bt); });
+  ov.querySelector("[data-x]").addEventListener("click",close);
+  ov.addEventListener("click",e=>{ if(e.target===ov) close(); });
+  ov.addEventListener("keydown",e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } });
+  document.body.appendChild(ov);
+  if(onMount) onMount(ov, close);
+  const f=ov.querySelector("input,select,footer .primary"); if(f) f.focus();
+  return {ov, close};
+}
+function used(k){ if(!S.lex[k]){ S.lex[k]=1; toast(`<b>Neu im Lexikon:</b> ${esc(LEX[k][0])} <span class="note">(${Object.keys(S.lex).length}/${Object.keys(LEX).length})</span>`); } }
+
+/* ================= Aktionen ================= */
+function selected(w){ return [...W[w].sel].filter(id=>node(id)); }
+function guardSystem(ids, what){
+  const bad=ids.find(id=>node(id).meta.system || node(id).type==="drive");
+  if(bad){ dialog("Zugriff verweigert", `<p>„${esc(dn(node(bad)))}“ ist ein System- oder Benutzerordner. Zum ${what} benötigst du Administratorrechte.</p><p class="note">Windows schützt wichtige Ordner, damit man sie nicht versehentlich zerstört. Das ist ein Beispiel für Zugriffsrechte.</p>`); return true; }
+  return false;
+}
+function uniqueName(pid, name, copy){
+  const names=new Set((node(pid).kids||[]).map(k=>node(k).name.toLowerCase()));
+  if(!names.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf("."); const isF = dot>0;
+  const base = isF?name.slice(0,dot):name, ext = isF?name.slice(dot):"";
+  let cand = copy ? `${base} - Kopie${ext}` : `${base} (2)${ext}`; let i=2;
+  while(names.has(cand.toLowerCase())){ i++; cand = copy ? `${base} - Kopie (${i})${ext}` : `${base} (${i})${ext}`; }
+  return cand;
+}
+function detach(id){ const n=node(id); const p=node(n.parent); if(p) p.kids=p.kids.filter(k=>k!==id); }
+function attach(id,pid){ node(id).parent=pid; node(pid).kids.push(id); }
+function cloneNode(id, pid, nameOverride){
+  const src=node(id); const nid=newId();
+  const n={id:nid,name:nameOverride||src.name,type:src.type,parent:null,size:src.size,mtime:src.mtime,meta:JSON.parse(JSON.stringify(src.meta))};
+  n.meta.origin = src.meta.origin || id; delete n.meta.system; delete n.meta.known; delete n.meta.shares;
+  if(src.kids) n.kids=[];
+  S.nodes[nid]=n; attach(nid,pid);
+  (src.kids||[]).forEach(k=>cloneNode(k,nid));
+  return nid;
+}
+function canDropInto(pid){ const p=node(pid); return p && (p.type==="folder"||p.type==="drive") && !(p.meta.system && !p.meta.known && p.id!=="lena") && !inBin(pid); }
+
+function moveItems(ids, pid, copy){
+  const p=node(pid);
+  if(!canDropInto(pid)){ dialog("Zugriff verweigert",`<p>In „${esc(dn(p))}“ kannst du keine Dateien ablegen.</p>`); return false; }
+  let n=0;
+  for(const id of ids){
+    if(!node(id)) continue;
+    if(id===pid || ancestors(pid).includes(id)){ dialog("Vorgang nicht möglich","<p>Der Zielordner ist ein Unterordner des Quellordners.</p>"); return false; }
+    if(copy){ cloneNode(id,pid,uniqueName(pid,node(id).name,true)); n++; continue; }
+    if(node(id).meta.system){ guardSystem([id],"Verschieben"); return false; }
+    if(node(id).parent===pid) continue;
+    const nm=uniqueName(pid,node(id).name,false);
+    detach(id); node(id).name=nm; attach(id,pid); n++;
+  }
+  return n;
+}
+
+function doCut(w){ const ids=selected(w); if(!ids.length||guardSystem(ids,"Ausschneiden")) return; CLIP={mode:"cut",ids}; used("cut"); render(); }
+function doCopy(w){ const ids=selected(w); if(!ids.length) return; CLIP={mode:"copy",ids}; used("copy"); render(); }
+function doPaste(w, target){
+  if(!CLIP) return; const pid=target||cur(w); if(String(pid).startsWith("lib:")) return;
+  const ids=CLIP.ids.filter(id=>node(id));
+  const r=moveItems(ids,pid,CLIP.mode==="copy");
+  if(r!==false){ used("paste"); if(CLIP.mode==="cut") CLIP=null; toast(`${r} ${r===1?"Element":"Elemente"} eingefügt in „${esc(dn(node(pid)))}“.`); }
+  render();
+}
+function doDelete(w, ids, permanent){
+  ids=ids||selected(w); if(!ids.length) return;
+  if(ids.every(id=>inBin(id))) { permanent=true; }
+  if(!ids.every(id=>inBin(id)) && guardSystem(ids,"Löschen")) return;
+  const onUsb = ids.some(id=>driveOf(id)==="f");
+  if(permanent || onUsb){
+    const why = onUsb && !permanent ? "<p><b>Achtung:</b> Auf USB-Sticks und anderen Wechseldatenträgern gibt es keinen Papierkorb. Die Dateien sind sofort weg.</p>" : "";
+    dialog("Endgültig löschen", `${why}<p>Möchtest du ${ids.length===1?`„${esc(node(ids[0]).name)}“`:ids.length+" Elemente"} wirklich endgültig löschen?</p>`,
+      [{label:"Ja",primary:true,onClick:()=>{ ids.forEach(purge); used("del"); if(ids.length) toast("Endgültig gelöscht."); render(); }},{label:"Nein"}]);
+    return;
+  }
+  ids.forEach(id=>{ const n=node(id); n.meta.origParent=n.parent; n.meta.origPath=pathOf(n.parent); detach(id); attach(id,"bin"); });
+  CLIP=null; used("del");
+  toast(`${ids.length} ${ids.length===1?"Element":"Elemente"} in den Papierkorb verschoben. <button class="hint" type="button" data-act="undoDel" data-ids="${ids.join(",")}">Rückgängig</button>`);
+  render();
+}
+function purge(id){
+  const n=node(id); if(!n) return;
+  const all=[id,...(n.kids?descendants(id):[])];
+  all.forEach(x=>{ const m=node(x); if(m && m.type==="file" && !m.meta.origin && ["school","private","music","photo"].includes(m.meta.kind)) S.lost.push(m.name); });
+  detach(id); all.forEach(x=>delete S.nodes[x]);
+}
+function restore(ids){
+  ids.forEach(id=>{ const n=node(id); let p=n.meta.origParent; if(!node(p)||inBin(p)) p="desktop"; detach(id); n.name=uniqueName(p,n.name,false); attach(id,p); delete n.meta.origParent; delete n.meta.origPath; });
+  used("restore"); toast(`${ids.length} ${ids.length===1?"Element":"Elemente"} wiederhergestellt.`, "ok"); render();
+}
+function startRename(w,id){ id=id||selected(w)[0]; if(!id) return; if(guardSystem([id],"Umbenennen")) return; W[w].renaming=id; render(); }
+function commitRename(w,id,val){
+  const n=node(id); W[w].renaming=null; val=val.trim();
+  if(!n || val===n.name || !val){ render(); return; }
+  if(/[\\/:*?"<>|]/.test(val)){ dialog("Ungültiger Name",`<p>Ein Dateiname darf keines der folgenden Zeichen enthalten:</p><p class="mono" style="font-size:16px">\\ / : * ? " &lt; &gt; |</p>`,[{label:"OK",primary:true,onClick:()=>{ W[w].renaming=id; render(); }}]); render(); return; }
+  if((node(n.parent).kids||[]).some(k=>k!==id && node(k).name.toLowerCase()===val.toLowerCase())){ dialog("Name bereits vorhanden",`<p>In diesem Ordner gibt es bereits ein Element mit dem Namen „${esc(val)}“.</p>`); render(); return; }
+  const apply=()=>{ n.name=val; n.mtime=n.type==="file"?n.mtime:n.mtime; used("rename"); render(); };
+  if(n.type==="file" && extOf(val)!==extOf(n.name)){
+    dialog("Umbenennen",`<p>Wenn du die Dateinamenerweiterung änderst (.${esc(extOf(n.name))} → ${extOf(val)?"."+esc(extOf(val)):"keine"}), kann die Datei möglicherweise nicht mehr verwendet werden.</p><p>Möchtest du sie wirklich ändern?</p>`,
+      [{label:"Ja",onClick:apply},{label:"Nein",primary:true,onClick:()=>render()}]);
+    return;
+  }
+  apply();
+}
+function newFolder(w, kind){
+  const pid=cur(w); const p=node(pid); if(!p || !canDropInto(pid)) { dialog("Nicht möglich","<p>Hier kannst du nichts anlegen.</p>"); return; }
+  const nid=newId(); const isTxt=kind==="txt";
+  const nm=uniqueName(pid, isTxt?"Neues Textdokument.txt":"Neuer Ordner", false);
+  S.nodes[nid]={id:nid,name:nm,type:isTxt?"file":"folder",parent:null,size:0,mtime:now(),meta:isTxt?{content:""}:{}};
+  if(!isTxt) S.nodes[nid].kids=[];
+  attach(nid,pid); used("newFolder"); W[w].sel=new Set([nid]); W[w].renaming=nid; render();
+}
+function openItem(w,id,how){
+  const n=node(id); if(!n) return;
+  if(n.type==="file" && extOf(n.name)==="lnk"){ const t=node(n.meta.target); if(!t||inBin(n.meta.target)){ dialog("Verknüpfung ungültig","<p>Das Ziel dieser Verknüpfung wurde verschoben oder gelöscht.</p>"); return; } used("open"); if(isFolderish(t)) go(w,t.id); else preview(t); return; }
+  if(isFolderish(n)){
+    if(inBin(id)){ dialog("Nicht möglich","<p>Ordner im Papierkorb lassen sich nicht öffnen. Stelle ihn zuerst wieder her.</p>"); return; }
+    if(how==="tab"){ W[w].tabs.push({hist:[id],pos:0}); W[w].active=W[w].tabs.length-1; W[w].sel.clear(); used("newTab"); S.flags.newtab=1; render(); return; }
+    if(how==="win"){ if(W.length<2) W.push(newWin(id)); else { activeW=1; go(1,id); } used("newWin"); render(); return; }
+    used("open"); go(w,id); return;
+  }
+  used("open"); preview(n, how);
+}
+function preview(n, app){
+  const e=extOf(n.name); const m=n.meta;
+  if(n.id==="s_scan7") S.flags.open_scan7=1;
+  let appName = app || ({pdf:"Microsoft Edge (PDF)",docx:"Microsoft Word",xlsx:"Microsoft Excel",pptx:"Microsoft PowerPoint",jpg:"Fotos",jpeg:"Fotos",png:"Fotos",mp3:"Medienwiedergabe",txt:"Editor",zip:"Explorer",exe:"Windows"}[e]||"Standardprogramm");
+  let body="";
+  if(e==="exe"){ dialog("Installationsprogramm",`<p>„${esc(n.name)}“ ist ein Installationsprogramm. In dieser Übung wird nichts installiert.</p><p class="note">Nach der Installation braucht man Setup-Dateien meist nicht mehr. Sie belegen nur Platz im Download-Ordner.</p>`); render(); return; }
+  if(["jpg","jpeg","png"].includes(e) && m.col){ const [a,b]=m.col.split(","); body=`<div class="photo" style="background:linear-gradient(160deg,${a},${b})">${esc(m.place||"")} · ${fmtDate(m.shot)}</div><p class="note">Tipp: Unter <b>Eigenschaften</b> siehst du Aufnahmedatum und Aufnahmeort.</p>`; }
+  else if(e==="zip"){ body=`<p>Inhalt des Archivs:</p><div class="doc">${esc((m.list||[]).join("\n")||"(leer)")}</div>`; }
+  else body=`<div class="doc">${esc(m.content!==undefined&&m.content!==""?m.content:(n.size?"(Inhalt)":"(Dieses Dokument ist leer.)"))}</div>`;
+  dialog(n.name, `<div class="apphdr">${iconFor(n)}<span>geöffnet mit: <b>${esc(appName)}</b></span></div>${body}`);
+  render();
+}
+function copyPath(ids){
+  const txt=ids.map(id=>`"${pathOf(id)}"`).join("\n");
+  if(ids.includes("s_scan7")) S.flags.copypath_scan7=1;
+  used("copyPath");
+  const show=()=>toast(`In die Zwischenablage kopiert:<br><span class="mono">${esc(txt)}</span>`,"ok");
+  try{ navigator.clipboard.writeText(txt).then(show,show); }catch(e){ show(); }
+  render();
+}
+function pinQuick(id,on){ if(on){ if(!S.quick.includes(id)) S.quick.push(id); used("pinQuick"); toast(`„${esc(dn(node(id)))}“ an Schnellzugriff angeheftet.`); } else { S.quick=S.quick.filter(x=>x!==id); used("unpinQuick"); toast("Aus dem Schnellzugriff entfernt. Der Ordner selbst ist noch da."); } render(); }
+function pinStart(id){ if(!S.startPins.includes(id)) S.startPins.push(id); used("pinStart"); toast(`„${esc(dn(node(id)))}“ an Start angeheftet. Klicke unten auf <b>Start</b>.`); render(); }
+function addLib(id,lib){ if(!S.libs[lib].includes(id)) S.libs[lib].push(id); used("library"); toast(`„${esc(dn(node(id)))}“ in die Bibliothek „${lib}“ aufgenommen. Die Dateien bleiben an ihrem Ort.`); render(); }
+function makeShortcut(id, pid){
+  const n=node(id); pid=pid||n.parent;
+  if(!canDropInto(pid)) pid="desktop";
+  const nm=uniqueName(pid, dn(n).replace(/\.[^.]+$/,"")+" - Verknüpfung.lnk", false);
+  const nid=newId(); S.nodes[nid]={id:nid,name:nm,type:"file",parent:null,size:1024,mtime:now(),meta:{target:id}}; attach(nid,pid);
+  used("shortcut"); toast(`Verknüpfung „${esc(nm.replace(/\.lnk$/,""))}“ in „${esc(dn(node(pid)))}“ erstellt.`); render();
+}
+function makeZip(ids){
+  const pid=node(ids[0]).parent; const base = ids.length===1 ? dn(node(ids[0])).replace(/\.[^.]+$/,"") : "Archiv";
+  const nm=uniqueName(pid, base+".zip", false);
+  const all=[]; ids.forEach(id=>{ all.push(id); if(node(id).kids) all.push(...descendants(id)); });
+  const files=all.filter(x=>node(x).type==="file");
+  const size=Math.round(files.reduce((s,x)=>s+node(x).size,0)*0.62)+2048;
+  const list=files.map(x=>pathOf(x).replace(pathOf(pid)+"\\",""));
+  const nid=newId(); S.nodes[nid]={id:nid,name:nm,type:"file",parent:null,size,mtime:now(),meta:{list,src:files.map(x=>node(x).meta.origin||x)}}; attach(nid,pid);
+  used("sendTo"); toast(`ZIP-Archiv „${esc(nm)}“ erstellt: ${files.length} Dateien, ${fmtSize(size)} statt ${fmtSize(files.reduce((s,x)=>s+node(x).size,0))}.`,"ok"); render();
+}
+function sendTo(ids, target){
+  if(target==="zip") return makeZip(ids);
+  if(target==="desktop"){ ids.forEach(id=>makeShortcut(id,"desktop")); used("sendTo"); return; }
+  if(target==="mail"){ used("sendTo"); const folder=ids.some(id=>node(id).type!=="file"); dialog("E-Mail-Empfänger", folder?`<p>Ordner kann man nicht direkt per E-Mail verschicken. Packe sie vorher mit <b>Senden an › ZIP-komprimierter Ordner</b> in ein Archiv.</p>`:`<p>Es würde sich jetzt dein E-Mail-Programm mit ${ids.length} Anhang/Anhängen öffnen (${fmtSize(ids.reduce((s,id)=>s+sizeOf(id),0))}).</p><p class="note">Viele Mail-Anbieter erlauben nur Anhänge bis etwa 20–25 MB.</p>`); render(); return; }
+  if(target==="dokumente"||target==="f"){ const r=moveItems(ids,target,true); if(r!==false){ used("sendTo"); toast(`${r} ${r===1?"Element":"Elemente"} nach „${esc(dn(node(target)))}“ kopiert.`,"ok"); } render(); }
+}
+function terminal(id){
+  used("terminal");
+  let cwd=id;
+  const prompt=()=>`PS ${pathOf(cwd)}> `;
+  const dir=()=>{ const k=sorted([...(node(cwd).kids||[])]); let s=`\n    Verzeichnis: ${pathOf(cwd)}\n\nMode          LastWriteTime        Length Name\n----          -------------        ------ ----\n`;
+    k.forEach(x=>{ const n=node(x); s+=`${n.type==="file"?"-a----":"d-----"}  ${fmtDate(n.mtime).padEnd(18)} ${n.type==="file"?String(n.size).padStart(12):"".padStart(12)} ${n.name}\n`; }); return s; };
+  dialog("Windows PowerShell", `<div class="term" id="termOut"></div><p class="note">Probiere: <span class="mono">dir</span>, <span class="mono">cd Ordnername</span>, <span class="mono">cd ..</span>, <span class="mono">cls</span>. Die Kommandozeile zeigt dieselben Ordner wie der Explorer, nur als Text.</p>`, [{label:"Schließen",primary:true}], ov=>{
+    const out=ov.querySelector("#termOut");
+    const line=()=>{ out.insertAdjacentHTML("beforeend",`<span>${esc(prompt())}</span><input aria-label="Befehl" autocomplete="off" spellcheck="false">`); const inp=out.querySelector("input:last-of-type"); inp.focus();
+      inp.addEventListener("keydown",e=>{ if(e.key!=="Enter") return; e.preventDefault(); const cmd=inp.value.trim(); inp.replaceWith(document.createTextNode(cmd+"\n")); let res="";
+        const [c,...a]=cmd.split(" "); const arg=a.join(" ").replace(/^"|"$/g,"");
+        if(/^(dir|ls|gci)$/i.test(c)) res=dir();
+        else if(/^cd$/i.test(c)){ if(arg===".."){ const p=node(cwd).parent; if(p && node(p).type!=="pc") cwd=p; } else if(arg){ const k=(node(cwd).kids||[]).find(x=>node(x).name.toLowerCase()===arg.toLowerCase()&&isFolderish(node(x))); if(k) cwd=k; else res=`cd : Der Pfad "${arg}" kann nicht gefunden werden.\n`; } }
+        else if(/^(cls|clear)$/i.test(c)){ out.textContent=""; }
+        else if(/^help$/i.test(c)) res="Verfügbar in dieser Simulation: dir, cd <Ordner>, cd .., cls, help\n";
+        else if(c) res=`${c} : Der Befehl wurde nicht erkannt (in dieser Simulation gibt es nur dir, cd, cls, help).\n`;
+        out.insertAdjacentText("beforeend",res); line(); out.scrollTop=out.scrollHeight; });
+    };
+    out.textContent="Windows PowerShell\n\n"; out.insertAdjacentText("beforeend",dir()+"\n"); line();
+  });
+  render();
+}
+function shareDlg(id){
+  const n=node(id); if(!n) return; if(guardSystem([id],"Freigeben")) return;
+  const people=["Lea","Jonas","Mia","Herr Troch","Jeder"];
+  const draw=ov=>{ const sh=n.meta.shares||{}; ov.querySelector("#shl").innerHTML = Object.keys(sh).length ? Object.entries(sh).map(([p,r])=>`<div><svg class="ic"><use href="#i-share"/></svg><b>${esc(p)}</b><span>${r==="rw"?"Lesen/Schreiben":"Lesen"}</span><button class="btn" style="margin-left:auto;padding:2px 8px" type="button" data-rm="${esc(p)}">Entfernen</button></div>`).join("") : `<p class="note" style="margin:0">Bisher nur Lena (Besitzer).</p>`;
+    ov.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{ delete n.meta.shares[b.dataset.rm]; draw(ov); render(); })); };
+  dialog(`Zugriff gewähren auf „${dn(n)}“`, `<p>Wähle Personen aus, mit denen du ${n.type==="file"?"diese Datei":"diesen Ordner"} teilen möchtest.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="shp" aria-label="Person">${people.map(p=>`<option>${p}</option>`).join("")}</select>
+    <select id="shr" aria-label="Berechtigung"><option value="r">Lesen</option><option value="rw">Lesen/Schreiben</option></select><button class="btn primary" type="button" id="sha">Hinzufügen</button></div>
+    <div class="shares" id="shl"></div><p class="note"><b>Lesen</b>: ansehen und kopieren. <b>Lesen/Schreiben</b>: auch ändern und löschen. Gib nur so viele Rechte wie nötig.</p>`,
+    [{label:"Fertig",primary:true}], ov=>{ draw(ov); ov.querySelector("#sha").addEventListener("click",()=>{ n.meta.shares=n.meta.shares||{}; n.meta.shares[ov.querySelector("#shp").value]=ov.querySelector("#shr").value; used("share"); draw(ov); render(); }); });
+}
+function versionsDlg(id){
+  const n=node(id); used("versions");
+  const v=n.meta.versions||[];
+  if(!v.length){ dialog(`Vorgängerversionen von „${dn(n)}“`,`<p>Es sind keine Vorgängerversionen vorhanden.</p><p class="note">Vorgängerversionen gibt es nur, wenn Windows regelmäßig Sicherungen macht (Dateiversionsverlauf) oder die Datei in einer Cloud mit Versionsverlauf liegt.</p>`); render(); return; }
+  dialog(`Vorgängerversionen von „${dn(n)}“`, `<p>Aktuelle Fassung: ${fmtDate(n.mtime)}, ${fmtSize(n.size)}</p><div class="ver">${v.map((x,i)=>`<label><input type="radio" name="vv" value="${i}" ${i===0?"checked":""}><span><b>${fmtDate(x.date)}</b> · ${fmtSize(x.size)}<br><span class="note">${esc(x.content.split("\n")[0])}</span></span></label>`).join("")}</div>`,
+    [{label:"Wiederherstellen",primary:true,onClick:ov=>{ const i=+ov.querySelector("input[name=vv]:checked").value; const x=v[i]; n.meta.content=x.content; n.size=x.size; n.mtime=x.date; if(n.id==="s_ged"&&i===0) S.flags.restored=1; toast("Version vom "+fmtDate(x.date)+" wiederhergestellt.","ok"); render(); }},{label:"Abbrechen"}]);
+}
+function propsDlg(ids){
+  used("props");
+  if(ids.length>1){ const sz=ids.reduce((s,id)=>s+sizeOf(id),0); dialog("Eigenschaften",`<dl class="kv"><dt>Auswahl</dt><dd>${ids.length} Elemente</dd><dt>Größe</dt><dd>${fmtBig(sz)}</dd><dt>Ort</dt><dd>${esc(pathOf(node(ids[0]).parent))}</dd></dl>`); render(); return; }
+  const n=node(ids[0]); let kv=`<dt>Typ</dt><dd>${esc(typeLabel(n))}</dd><dt>Ort</dt><dd class="mono">${esc(n.type==="drive"?"Dieser PC":pathOf(n.parent))}</dd>`;
+  if(n.type==="drive"){ const used_=n.meta.used+sizeOf(n.id); kv+=`<dt>Belegt</dt><dd>${(used_/1e9).toLocaleString("de-DE",{maximumFractionDigits:1})} GB</dd><dt>Frei</dt><dd>${((n.meta.cap-used_)/1e9).toLocaleString("de-DE",{maximumFractionDigits:1})} GB</dd><dt>Kapazität</dt><dd>${(n.meta.cap/1e9).toLocaleString("de-DE")} GB</dd>`; }
+  else if(n.type==="file"){ kv+=`<dt>Größe</dt><dd>${fmtBig(n.size)}</dd><dt>Geändert</dt><dd>${fmtDate(n.mtime)}</dd>`;
+    if(n.meta.kind==="photo") kv+=`<dt>Aufnahmedatum</dt><dd><b>${fmtDate(n.meta.shot)}</b></dd><dt>Aufnahmeort (GPS)</dt><dd><b>${esc(n.meta.place)}</b></dd><dt>Kamera</dt><dd>${esc(n.meta.cam)}</dd>`;
+    if(extOf(n.name)==="lnk") kv+=`<dt>Ziel</dt><dd class="mono">${esc(node(n.meta.target)?pathOf(n.meta.target):"(nicht gefunden)")}</dd>`;
+  } else { const c=countOf(n.id); kv+=`<dt>Größe</dt><dd>${fmtBig(sizeOf(n.id))}</dd><dt>Inhalt</dt><dd>${c.f} Dateien, ${c.d} Ordner</dd>`; }
+  const sh=n.meta.shares?Object.entries(n.meta.shares).map(([p,r])=>`${p} (${r==="rw"?"Lesen/Schreiben":"Lesen"})`).join(", "):"";
+  if(n.type!=="drive") kv+=`<dt>Freigegeben für</dt><dd>${esc(sh||"niemanden")}</dd>`;
+  dialog(`Eigenschaften von „${dn(n)}“`, `<div class="apphdr">${iconFor(n,true)}<b style="font-size:15px;color:var(--ink)">${esc(n.name)}</b></div><dl class="kv">${kv}</dl>`);
+  render();
+}
+function thirdInfo(name, text){ used("third"); dialog(name, `<p>${text}</p><p class="note">Dieser Eintrag stammt nicht von Windows, sondern von einem installierten Programm. In dieser Simulation wird er nur erklärt.</p>`); render(); }
+function emptyBin(){
+  if(!node("bin").kids.length) return;
+  dialog("Papierkorb leeren",`<p>Möchtest du alle ${node("bin").kids.length} Elemente endgültig löschen?</p>`,[{label:"Ja",primary:true,onClick:()=>{ [...node("bin").kids].forEach(purge); used("emptyBin"); toast("Papierkorb geleert."); render(); }},{label:"Nein"}]);
+}
+
+/* ================= Kontextmenü ================= */
+let menuEl=null;
+function closeMenu(){ if(menuEl){ menuEl.remove(); menuEl=null; } }
+const SEP={sep:true};
+function mi(label,key,act,o={}){ return Object.assign({label,key,act},o); }
+function itemMenu(w, ids){
+  const n=node(ids[0]); const multi=ids.length>1;
+  if(ids.every(id=>node(id).parent==="bin")){
+    return [mi("Wiederherstellen","restore",()=>restore(ids),{bold:true}),SEP,mi("Ausschneiden","cut",()=>doCut(w),{sc:"Strg+X"}),mi("Löschen","del",()=>doDelete(w,ids,true),{sc:"Entf"}),SEP,mi("Eigenschaften","props",()=>propsDlg(ids),{sc:"Alt+Enter"})];
+  }
+  const isF=isFolderish(n) && !multi;
+  const e=extOf(n.name);
+  const media=["mp3","jpg","jpeg","png"].includes(e);
+  const items=[];
+  items.push(mi("Öffnen","open",()=>openItem(w,ids[0]),{bold:true,disabled:multi,sc:"Enter"}));
+  if(isF){
+    items.push(mi("In neuer Registerkarte öffnen","newTab",()=>openItem(w,ids[0],"tab")));
+    items.push(mi("In neuem Fenster öffnen","newWin",()=>openItem(w,ids[0],"win")));
+    if(S.quick.includes(n.id)) items.push(mi("Aus Schnellzugriff entfernen","unpinQuick",()=>pinQuick(n.id,false)));
+    else items.push(mi("An Schnellzugriff anheften","pinQuick",()=>pinQuick(n.id,true)));
+    items.push(mi("In Terminal öffnen","terminal",()=>terminal(n.id)));
+    items.push(mi("Zur VLC media player Wiedergabeliste hinzufügen","third",()=>thirdInfo("VLC media player","VLC ist ein kostenloser Medienspieler. Mit diesem Eintrag würde er alle Musik- und Videodateien des Ordners in seine Wiedergabeliste übernehmen."),{third:true}));
+    items.push(mi("In Claude Code öffnen","third",()=>thirdInfo("Claude Code","Claude Code ist ein KI-Werkzeug zum Programmieren. Der Eintrag würde den Ordner als Projekt darin öffnen."),{third:true}));
+  } else if(!multi) {
+    const apps={pdf:["Microsoft Edge","Adobe Acrobat Reader"],docx:["Microsoft Word","LibreOffice Writer","WordPad"],xlsx:["Microsoft Excel","LibreOffice Calc"],pptx:["Microsoft PowerPoint","LibreOffice Impress"],jpg:["Fotos","Paint","GIMP"],jpeg:["Fotos","Paint"],png:["Fotos","Paint"],mp3:["Medienwiedergabe","VLC media player"],txt:["Editor","Microsoft Word"],zip:["Explorer","7-Zip"]}[e]||["Editor"];
+    items.push({label:"Öffnen mit",key:"openWith",sub:apps.map(a=>mi(a,"openWith",()=>{ used("openWith"); preview(n,a); }))});
+    if(media) items.push(mi("Mit VLC media player wiedergeben","third",()=>thirdInfo("VLC media player","Würde die Datei im VLC media player abspielen bzw. anzeigen."),{third:true}));
+  }
+  items.push({label:"7-Zip",key:"third",third:true,sub:[mi("Zum Archiv hinzufügen …","third",()=>thirdInfo("7-Zip","7-Zip ist ein kostenloses Packprogramm. Es kann Dateien in Archive wie .zip oder .7z packen und sie wieder entpacken. Windows kann ZIP-Archive auch selbst erstellen: Senden an › ZIP-komprimierter Ordner."),{third:true}),mi("Hier entpacken","third",()=>thirdInfo("7-Zip","Würde ein Archiv im aktuellen Ordner entpacken."),{third:true})]});
+  items.push(SEP);
+  items.push({label:"Zugriff gewähren auf",key:"share",disabled:multi,sub:[mi("Bestimmte Personen …","share",()=>shareDlg(ids[0])),mi("Zugriff entfernen","share",()=>{ n.meta.shares={}; used("share"); toast("Freigabe entfernt."); render(); })]});
+  items.push(mi("Vorgängerversionen wiederherstellen","versions",()=>versionsDlg(ids[0]),{disabled:multi||isF}));
+  items.push(mi("Synology Drive","third",()=>thirdInfo("Synology Drive","Synology Drive gleicht Ordner mit einem eigenen Server (NAS) ab, ähnlich wie eine Cloud. Der Eintrag würde den Ordner synchronisieren oder einen Freigabelink erzeugen."),{third:true}));
+  if(isF){
+    items.push({label:"In Bibliothek aufnehmen",key:"library",sub:Object.keys(S.libs).map(l=>mi(l,"library",()=>addLib(n.id,l)))});
+    items.push(mi("An \u201EStart\u201C anheften","pinStart",()=>pinStart(n.id)));
+  }
+  items.push(mi("Als Pfad kopieren","copyPath",()=>copyPath(ids),{sc:"Strg+Umschalt+C"}));
+  items.push(SEP);
+  items.push({label:"Senden an",key:"sendTo",sub:[mi("ZIP-komprimierter Ordner","sendTo",()=>sendTo(ids,"zip")),mi("Desktop (Verknüpfung erstellen)","sendTo",()=>sendTo(ids,"desktop")),mi("Dokumente","sendTo",()=>sendTo(ids,"dokumente")),mi("E-Mail-Empfänger","sendTo",()=>sendTo(ids,"mail")),mi("USB-Stick (F:)","sendTo",()=>sendTo(ids,"f"))]});
+  items.push(SEP);
+  items.push(mi("Ausschneiden","cut",()=>doCut(w),{sc:"Strg+X"}));
+  items.push(mi("Kopieren","copy",()=>doCopy(w),{sc:"Strg+C"}));
+  if(isF && CLIP) items.push(mi("Einfügen","paste",()=>doPaste(w,n.id),{sc:"Strg+V"}));
+  items.push(SEP);
+  items.push(mi("Verknüpfung erstellen","shortcut",()=>ids.forEach(id=>makeShortcut(id))));
+  items.push(mi("Löschen","del",()=>doDelete(w,ids),{sc:"Entf"}));
+  items.push(mi("Umbenennen","rename",()=>startRename(w,ids[0]),{disabled:multi,sc:"F2"}));
+  items.push(SEP);
+  items.push(mi("Eigenschaften","props",()=>propsDlg(ids),{sc:"Alt+Enter"}));
+  if(n.type==="drive") return items.filter(x=>x.sep||["open","newTab","newWin","pinQuick","unpinQuick","terminal","copyPath","props","paste","third"].includes(x.key)&&!(x.key==="third"&&!x.sub));
+  return items;
+}
+function bgMenu(w){
+  const c=cur(w);
+  if(c==="bin") return [mi("Papierkorb leeren","emptyBin",emptyBin,{disabled:!node("bin").kids.length}),SEP,viewSub(),sortSub()];
+  const cn=curNode(w);
+  const items=[viewSub(), sortSub(), SEP, mi("Einfügen","paste",()=>doPaste(w),{disabled:!CLIP||!cn||!canDropInto(c),sc:"Strg+V"}), SEP,
+    {label:"Neu",key:"newFolder",disabled:!cn||!canDropInto(c),sub:[mi("Ordner","newFolder",()=>newFolder(w)),mi("Textdokument","newFolder",()=>newFolder(w,"txt"))]}];
+  if(cn && cn.type!=="pc"){ items.push(SEP, mi("In Terminal öffnen","terminal",()=>terminal(c)), mi("Alles auswählen","multi",()=>{ W[w].sel=new Set(children(w)); used("multi"); render(); },{sc:"Strg+A"}), mi("Eigenschaften","props",()=>propsDlg([c]))); }
+  return items;
+}
+function viewSub(){ return {label:"Ansicht",key:"view",sub:[mi("Details","view",()=>{S.view="details";used("view");render();},{check:S.view==="details"}),mi("Große Symbole","view",()=>{S.view="icons";used("view");render();},{check:S.view==="icons"}),SEP,mi("Dateinamenerweiterungen","view",()=>{S.showExt=!S.showExt;used("view");toast(S.showExt?"Dateiendungen werden angezeigt (z. B. .pdf).":"Dateiendungen ausgeblendet. So sieht es bei Windows standardmäßig aus.");render();},{check:S.showExt})]}; }
+function sortSub(){ const s=(k,l)=>mi(l,"sort",()=>setSort(k),{check:S.sort.key===k}); return {label:"Sortieren nach",key:"sort",sub:[s("name","Name"),s("date","Änderungsdatum"),s("type","Typ"),s("size","Größe"),SEP,mi("Aufsteigend","sort",()=>{S.sort.dir=1;render();},{check:S.sort.dir>0}),mi("Absteigend","sort",()=>{S.sort.dir=-1;render();},{check:S.sort.dir<0})]}; }
+function setSort(k){ if(S.sort.key===k) S.sort.dir*=-1; else { S.sort.key=k; S.sort.dir=1; } used("sort"); if(k==="date" && W.some((_,i)=>cur(i)==="downloads")) S.flags.sort_date=1; render(); }
+
+function showMenu(items,x,y){
+  closeMenu();
+  const m=document.createElement("div"); m.className="cm"; m.setAttribute("role","menu");
+  const build=(list,host)=>{ list.forEach(it=>{
+    if(it.sep){ host.insertAdjacentHTML("beforeend",`<div class="sepl" role="separator"></div>`); return; }
+    const wrap=document.createElement("div"); wrap.className="mi";
+    const b=document.createElement("button"); b.type="button"; b.className="mb"+(it.bold?" bold":"")+(it.third?" third":""); b.setAttribute("role","menuitem"); b.disabled=!!it.disabled; b.dataset.key=it.key||"";
+    b.innerHTML=`${it.check!==undefined?`<span class="ck">${it.check?"✓":""}</span>`:""}${esc(it.label)}${it.third?`<span class="tag3">Programm</span>`:""}${it.sc?`<span class="sc">${it.sc}</span>`:""}${it.sub?`<span class="ar">›</span>`:""}`;
+    wrap.appendChild(b);
+    if(it.sub){ const s=document.createElement("div"); s.className="sub"; build(it.sub,s); wrap.appendChild(s); b.addEventListener("click",e=>{ e.stopPropagation(); s.style.display = s.style.display==="block"?"":"block"; }); }
+    else b.addEventListener("click",e=>{ e.stopPropagation(); closeMenu(); it.act&&it.act(); });
+    b.addEventListener("mouseenter",()=>info(it.key)); b.addEventListener("focus",()=>info(it.key));
+    host.appendChild(wrap);
+  }); };
+  const clean=l=>l.filter((it,i,a)=>!(it.sep&&(i===0||i===a.length-1||a[i-1].sep))).map(it=>it.sub?Object.assign({},it,{sub:clean(it.sub)}):it);
+  items=clean(clean(items));
+  build(items,m);
+  m.insertAdjacentHTML("beforeend",`<div class="cminfo" id="cminfo">Fahre über einen Eintrag, um zu erfahren, was er macht.</div>`);
+  document.body.appendChild(m); menuEl=m;
+  const r=m.getBoundingClientRect();
+  const nx=Math.min(x, innerWidth-r.width-8), ny=Math.min(y, innerHeight-r.height-8);
+  m.style.left=Math.max(8,nx)+"px"; m.style.top=Math.max(8,ny)+"px";
+  if(nx+r.width+230>innerWidth) m.querySelectorAll(".sub").forEach(s=>s.classList.add("left"));
+  const first=m.querySelector(".mb:not(:disabled)"); if(first) first.focus({preventScroll:true});
+}
+function info(k){ const el=$("#cminfo"); if(!el) return; const L=LEX[k]; el.innerHTML = L ? `<b>${esc(L[0])}</b>${L[2]?` <span class="mono">${esc(L[2])}</span>`:""}<br>${esc(L[1])}` : ""; }
+
+/* ================= Ereignisse ================= */
+function winOf(el){ const x=el.closest("[data-w]"); return x?+x.dataset.w:activeW; }
+document.addEventListener("click",e=>{
+  if(menuEl && !e.target.closest(".cm")) closeMenu();
+  if(!e.target.closest("#startMenu") && !e.target.closest("#startBtn")) $("#startMenu").hidden=true;
+  const a=e.target.closest("[data-act]");
+  const itemEl=e.target.closest("[data-item]");
+  if(a){
+    const w=winOf(a); activeW=w; const act=a.dataset.act;
+    switch(act){
+      case "nav": if(a.dataset.id) go(w,a.dataset.id); break;
+      case "exp": e.stopPropagation(); S.exp[a.dataset.id]=!S.exp[a.dataset.id]; render(); break;
+      case "tab": if(e.target.closest("[data-act=tabclose]")) break; W[w].active=+a.dataset.i; W[w].sel.clear(); render(); break;
+      case "tabclose": e.stopPropagation(); W[w].tabs.splice(+a.dataset.i,1); W[w].active=Math.min(W[w].active,W[w].tabs.length-1); render(); break;
+      case "tabadd": W[w].tabs.push({hist:["pc"],pos:0}); W[w].active=W[w].tabs.length-1; used("newTab"); render(); break;
+      case "wclose": W.splice(1,1); activeW=0; render(); break;
+      case "back": { const t=tab(w); if(t.pos>0){ t.pos--; W[w].sel.clear(); render(); } break; }
+      case "fwd": { const t=tab(w); if(t.pos<t.hist.length-1){ t.pos++; W[w].sel.clear(); render(); } break; }
+      case "up": { const cn=curNode(w); if(cn&&cn.parent) go(w,cn.parent); break; }
+      case "cut": doCut(w); break; case "copy": doCopy(w); break; case "paste": doPaste(w); break;
+      case "rename": startRename(w); break; case "del": doDelete(w); break;
+      case "shareDlg": shareDlg(selected(w)[0]); break;
+      case "sortcol": setSort(a.dataset.k); break;
+      case "setview": S.view=a.dataset.v; used("view"); render(); break;
+      case "cmdNew": { const r=a.getBoundingClientRect(); showMenu([mi("Ordner","newFolder",()=>newFolder(w)),mi("Textdokument","newFolder",()=>newFolder(w,"txt"))],r.left,r.bottom+2); break; }
+      case "cmdSort": { const r=a.getBoundingClientRect(); showMenu(sortSub().sub,r.left,r.bottom+2); break; }
+      case "cmdView": { const r=a.getBoundingClientRect(); showMenu(viewSub().sub,r.left,r.bottom+2); break; }
+      case "cmdMore": { const r=a.getBoundingClientRect(); const ids=selected(w); showMenu([mi("Alles auswählen","multi",()=>{W[w].sel=new Set(children(w));used("multi");render();},{sc:"Strg+A"}),mi("Auswahl aufheben","multi",()=>{W[w].sel.clear();render();}),mi("Auswahl umkehren","multi",()=>{const all=children(w);W[w].sel=new Set(all.filter(x=>!W[w].sel.has(x)));used("multi");render();}),SEP,mi("Als Pfad kopieren","copyPath",()=>copyPath(ids.length?ids:[cur(w)]),{disabled:String(cur(w)).startsWith("lib:")}),mi("Eigenschaften","props",()=>propsDlg(ids.length?ids:[cur(w)]),{disabled:String(cur(w)).startsWith("lib:")})],r.left,r.bottom+2); break; }
+      case "more": { e.stopPropagation(); const id=a.dataset.id; if(!W[w].sel.has(id)) W[w].sel=new Set([id]); render(); const r=a.getBoundingClientRect(); setTimeout(()=>showMenu(itemMenu(w,selected(w)),r.left,r.bottom+2),0); break; }
+      case "startopen": $("#startMenu").hidden=true; activeW=0; go(0,a.dataset.id); break;
+      case "undoDel": restore(a.dataset.ids.split(",").filter(id=>node(id)&&node(id).parent==="bin")); break;
+      case "hint": { const h=a.nextElementSibling; if(h) h.hidden=!h.hidden; break; }
+      case "ans": { const inp=a.previousElementSibling; S.answers[a.dataset.q]=inp.value; render(); break; }
+    }
+    return;
+  }
+  if(itemEl){
+    const w=winOf(itemEl); activeW=w; const id=itemEl.dataset.item; const win=W[w];
+    if(e.target.closest(".rename")) return;
+    const t0=Date.now();
+    if(!e.ctrlKey && !e.shiftKey && !e.metaKey && lastClick.id===id && lastClick.w===w && t0-lastClick.t<500){ lastClick={}; dbl(w,id); return; }
+    lastClick={id,w,t:t0};
+    if(e.ctrlKey||e.metaKey){ win.sel.has(id)?win.sel.delete(id):win.sel.add(id); win.anchor=id; used("multi"); }
+    else if(e.shiftKey && win.anchor){ const ids=sorted(children(w)); const a1=ids.indexOf(win.anchor), b1=ids.indexOf(id); if(a1>=0&&b1>=0){ win.sel=new Set(ids.slice(Math.min(a1,b1),Math.max(a1,b1)+1)); used("multi"); } }
+    else { win.sel=new Set([id]); win.anchor=id; }
+    render(); const el=$(`.win[data-w="${w}"] [data-item="${CSS.escape(id)}"]`); if(el) el.focus({preventScroll:true});
+    return;
+  }
+  const bg=e.target.closest(".list");
+  if(bg){ const w=winOf(bg); activeW=w; if(W[w].sel.size||W[w].renaming){ W[w].sel.clear(); if(W[w].renaming){ const inp=bg.querySelector(".rename"); if(inp){ commitRename(w,inp.dataset.id,inp.value); return; } } render(); } }
+});
+let lastClick={};
+function dbl(w,id){
+  if(!node(id)) return;
+  if(node(id).parent==="bin"){ dialog("Im Papierkorb","<p>Elemente im Papierkorb kannst du nicht öffnen. Rechtsklick › <b>Wiederherstellen</b>.</p>"); return; }
+  openItem(w,id);
+}
+document.addEventListener("contextmenu",e=>{
+  const itemEl=e.target.closest("[data-item]"); const bg=e.target.closest(".list");
+  if(!itemEl && !bg) return;
+  e.preventDefault(); const w=winOf(itemEl||bg); activeW=w;
+  if(itemEl){ const id=itemEl.dataset.item; if(!W[w].sel.has(id)){ W[w].sel=new Set([id]); W[w].anchor=id; } render(); showMenu(itemMenu(w,selected(w)),e.clientX,e.clientY); }
+  else { if(String(cur(w)).startsWith("lib:")) return; W[w].sel.clear(); render(); showMenu(bgMenu(w),e.clientX,e.clientY); }
+});
+document.addEventListener("input",e=>{
+  if(e.target.classList.contains("search")){ const w=+e.target.dataset.w; W[w].search=e.target.value; if(e.target.value) used("search"); const pos=e.target.selectionStart; render(); const s=$(`.win[data-w="${w}"] .search`); s.focus(); s.setSelectionRange(pos,pos); }
+});
+document.addEventListener("keydown",e=>{
+  if(e.target.classList && e.target.classList.contains("rename")){
+    const w=+e.target.dataset.w;
+    if(e.key==="Enter"){ e.preventDefault(); commitRename(w,e.target.dataset.id,e.target.value); }
+    if(e.key==="Escape"){ e.preventDefault(); W[w].renaming=null; render(); }
+    return;
+  }
+  if(e.key==="Escape" && menuEl){ closeMenu(); return; }
+  if(document.querySelector(".ov")) return;
+  if(e.target.matches("input,select,textarea")) return;
+  if(!e.target.closest(".win")) return;
+  const w=activeW=winOf(e.target); const ctrl=e.ctrlKey||e.metaKey; const ids=selected(w);
+  const k=e.key.toLowerCase();
+  if(ctrl&&e.shiftKey&&k==="n"){ e.preventDefault(); newFolder(w); }
+  else if(ctrl&&e.shiftKey&&k==="c"){ e.preventDefault(); if(ids.length) copyPath(ids); }
+  else if(ctrl&&k==="c"){ e.preventDefault(); doCopy(w); }
+  else if(ctrl&&k==="x"){ e.preventDefault(); doCut(w); }
+  else if(ctrl&&k==="v"){ e.preventDefault(); doPaste(w); }
+  else if(ctrl&&k==="a"){ e.preventDefault(); W[w].sel=new Set(children(w)); used("multi"); render(); }
+  else if(ctrl&&k==="t"){ e.preventDefault(); W[w].tabs.push({hist:[cur(w)],pos:0}); W[w].active=W[w].tabs.length-1; used("newTab"); render(); }
+  else if(e.key==="F2"){ e.preventDefault(); startRename(w); }
+  else if(e.key==="Delete"){ e.preventDefault(); doDelete(w,null,e.shiftKey); }
+  else if(e.key==="Enter" && e.altKey){ e.preventDefault(); if(ids.length) propsDlg(ids); }
+  else if(e.key==="Enter"){ if(ids.length===1){ e.preventDefault(); openItem(w,ids[0]); } }
+  else if(e.key==="Backspace" || (e.altKey&&e.key==="ArrowUp")){ e.preventDefault(); const cn=curNode(w); if(cn&&cn.parent) go(w,cn.parent); }
+  else if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault(); const list=sorted(children(w)); if(!list.length) return;
+    let i=list.indexOf(W[w].anchor); i = e.key==="ArrowDown" ? Math.min(list.length-1,i+1) : Math.max(0,i-1);
+    W[w].sel=new Set([list[i]]); W[w].anchor=list[i]; render(); const el=$(`.win[data-w="${w}"] [data-item="${CSS.escape(list[i])}"]`); if(el) el.focus();
+  }
+});
+// Ziehen und Ablegen
+let dragIds=null;
+document.addEventListener("dragstart",e=>{
+  const it=e.target.closest&&e.target.closest("[data-item]"); if(!it) return;
+  const w=winOf(it); const id=it.dataset.item; if(!W[w].sel.has(id)){ W[w].sel=new Set([id]); }
+  dragIds=selected(w); e.dataTransfer.setData("text/plain",dragIds.join(",")); e.dataTransfer.effectAllowed="copyMove";
+});
+document.addEventListener("dragover",e=>{ const t=e.target.closest&&e.target.closest("[data-drop]"); if(!t||!dragIds) return; e.preventDefault(); e.dataTransfer.dropEffect=(e.ctrlKey||driveOf(t.dataset.drop)!==driveOf(dragIds[0]))?"copy":"move"; document.querySelectorAll(".drop").forEach(x=>x!==t&&x.classList.remove("drop")); t.classList.add("drop"); });
+document.addEventListener("dragleave",e=>{ const t=e.target.closest&&e.target.closest("[data-drop]"); if(t) t.classList.remove("drop"); });
+document.addEventListener("drop",e=>{
+  const t=e.target.closest&&e.target.closest("[data-drop]"); if(!t||!dragIds) return; e.preventDefault();
+  const pid=t.dataset.drop; const ids=dragIds.filter(id=>node(id)&&id!==pid); dragIds=null;
+  if(!ids.length){ render(); return; }
+  if(pid==="bin"){ doDelete(activeW,ids); return; }
+  if(guardSystem(ids.filter(id=>!(e.ctrlKey||driveOf(pid)!==driveOf(id))),"Verschieben")) { render(); return; }
+  const copy = e.ctrlKey || driveOf(pid)!==driveOf(ids[0]);
+  const r=moveItems(ids,pid,copy);
+  if(r!==false && r>0){ used("drag"); toast(`${r} ${r===1?"Element":"Elemente"} ${copy?"kopiert":"verschoben"} nach „${esc(dn(node(pid)))}“.${copy&&!e.ctrlKey?" (Anderes Laufwerk: Windows kopiert dann automatisch.)":""}`); }
+  render();
+});
+document.addEventListener("dragend",()=>{ dragIds=null; document.querySelectorAll(".drop").forEach(x=>x.classList.remove("drop")); });
+
+document.addEventListener("focusout",e=>{ if(e.target.classList&&e.target.classList.contains("rename")){ const w=+e.target.dataset.w; if(W[w]&&W[w].renaming===e.target.dataset.id) commitRename(w,e.target.dataset.id,e.target.value); } });
+$("#startBtn").addEventListener("click",e=>{ e.stopPropagation(); $("#startMenu").hidden=!$("#startMenu").hidden; });
+$("#tbExp").addEventListener("click",()=>{ activeW=0; const l=$('.win[data-w="0"] .list'); if(l) l.focus(); });
+$("#tbExp2").addEventListener("click",()=>{ activeW=1; const l=$('.win[data-w="1"] .list'); if(l) l.focus(); });
+$("#resetAll").addEventListener("click",()=>dialog("Übung zurücksetzen","<p>Alles auf den Anfang zurücksetzen? Dein Fortschritt geht verloren.</p>",[{label:"Zurücksetzen",primary:true,onClick:()=>{ initState(); W=[newWin("lena")]; CLIP=null; doneBefore=null; render(); toast("Übung zurückgesetzt."); }},{label:"Abbrechen"}]));
+document.querySelectorAll(".stabs button").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".stabs button").forEach(x=>x.setAttribute("aria-selected",x===b)); ["auf","lex","chk"].forEach(k=>$("#sp-"+k).hidden = k!==b.dataset.st); }));
+
+/* ================= Aufträge ================= */
+const SCHOOL=["s_scan7","s_scan8","s_prot","s_neu2","s_halt","s_ref","s_ged","s_dok1","s_mess","s_mathe","s_form"];
+const JUNK=["j_math1","j_kop","j_vlc","j_chr","j_meme"];
+const PHOTOS=[...Array(14).keys()].map(i=>"ph"+i).concat(["ph_wa"]);
+const alive = id => node(id) && !inBin(id);
+function schuleId(){ return findChild("dokumente",/^schule$/i); }
+function jgId(){ const s=schuleId(); return s ? findChild(s,/^2026-27/) : null; }
+function inSubject(id){ const n=node(id); if(!alive(id)) return false; const anc=ancestors(id); return anc.includes("dokumente") && anc.some(a=>/^schule$/i.test(node(a).name)) && anc.some(a=>SUBJ[n.meta.subj].test(node(a).name)); }
+function goodName(id){ const n=node(id); if(!n) return false; const m=n.name.match(/^(\d{4}-\d{2}-\d{2})_[A-Za-z0-9][A-Za-z0-9_\-]*\.([a-z0-9]+)$/i); return !!m && m[1]===n.meta.date && m[2].toLowerCase()===n.meta.ext0; }
+function photoOK(id){ const n=node(id); if(!alive(id)) return false; const p=node(n.parent), gp=p&&node(p.parent); const ym=n.meta.shot.slice(0,7); return !!(p&&gp) && p.name.startsWith(ym+"_") && p.name.length>8 && gp.name===ym.slice(0,4) && ancestors(id).includes("bilder"); }
+const cnt=(arr,f)=>arr.filter(f).length;
+
+const LEVELS=[
+  {t:"Orientierung", intro:"Schau dich im Explorer um, bevor du etwas veränderst.", tasks:[
+    {t:"Öffne den Ordner <b>Downloads</b>.", c:()=>!!S.flags.visit_downloads, h:"Links im Navigationsbereich unter „Schnellzugriff“ oder über Dieser PC › C: › Benutzer › Lena."},
+    {t:"Schau in <b>Scan0007.pdf</b> hinein (Doppelklick oder Rechtsklick › Öffnen).", c:()=>!!S.flags.open_scan7, h:"Der Name verrät nichts über den Inhalt. Erst beim Öffnen siehst du, dass es ein WIn-Arbeitsblatt ist."},
+    {t:"Sortiere die Downloads nach <b>Änderungsdatum</b>.", c:()=>!!S.flags.sort_date, h:"Klick auf die Spaltenüberschrift „Änderungsdatum“ oder Sortieren ▾ in der Befehlsleiste."},
+    {t:"Kopiere den Pfad von Scan0007.pdf mit <b>Als Pfad kopieren</b>.", c:()=>!!S.flags.copypath_scan7, h:"Rechtsklick auf die Datei. Der Pfad zeigt genau, wo die Datei im Ordnerbaum liegt."},
+    {t:"Öffne den Ordner <b>Bilder</b> in einer <b>neuen Registerkarte</b>.", c:()=>!!S.flags.newtab, h:"Rechtsklick auf „Bilder“ › In neuer Registerkarte öffnen. Oben erscheint ein zweiter Tab."}
+  ]},
+  {t:"Ordnerstruktur anlegen", intro:"Baue in „Dokumente“ ein klares Gerüst. Ordnernamen ohne Leerzeichen und Umlaute.", tasks:[
+    {t:"Lege in <b>Dokumente</b> den Ordner <b>Schule</b> an.", c:()=>!!schuleId(), h:"In Dokumente: Neu ▾ › Ordner (oder Strg+Umschalt+N), Namen eintippen, Enter."},
+    {t:"Lege in Schule den Ordner <b>2026-27_Jgst9</b> an.", c:()=>!!jgId(), h:"Das Schuljahr vorn sorgt dafür, dass die Jahrgangsordner später chronologisch sortiert sind."},
+    {t:"Lege darin je einen Ordner für <b>Deutsch</b>, <b>Mathematik</b>, <b>Physik</b> und <b>WIn9</b> an.", c:()=>{ const j=jgId(); return !!j && Object.values(SUBJ).every(re=>findChild(j,re)); }, cnt:()=>{ const j=jgId(); return (j?Object.values(SUBJ).filter(re=>findChild(j,re)).length:0)+"/4"; }, h:"Wechsle in 2026-27_Jgst9 und lege die vier Fachordner an."},
+    {t:"Lege in Dokumente einen Ordner <b>Privat</b> an.", c:()=>!!findChild("dokumente",/^privat$/i), h:"Private Unterlagen wie Rechnungen und Tickets gehören nicht zu den Schulsachen."},
+    {t:"Hefte <b>2026-27_Jgst9</b> an den <b>Schnellzugriff</b> an.", c:()=>{ const j=jgId(); return !!j && S.quick.includes(j); }, h:"Rechtsklick auf den Ordner › An Schnellzugriff anheften. Danach ist er links immer mit einem Klick erreichbar."}
+  ]},
+  {t:"Einsortieren", intro:"Öffne Dateien, um zu sehen, wohin sie gehören. Verschieben statt kopieren, sonst gibt es alles doppelt.", tasks:[
+    {t:"Verschiebe alle <b>Schuldateien</b> aus Downloads in die passenden Fachordner.", c:()=>SCHOOL.every(inSubject), cnt:()=>cnt(SCHOOL,inSubject)+"/11", h:"Markiere mehrere Dateien mit Strg+Klick und ziehe sie gemeinsam auf den Fachordner, links im Navigationsbereich oder in einem zweiten Fenster. Oder: Ausschneiden (Strg+X), Ordner öffnen, Einfügen (Strg+V)."},
+    {t:"Verschiebe die Handyrechnung und das Konzertticket nach <b>Privat</b>.", c:()=>{ const p=findChild("dokumente",/^privat$/i); return !!p && ["p_rech","p_tick"].every(id=>alive(id)&&ancestors(id).includes(p)); }, h:"Öffne die PDFs, wenn du unsicher bist, was drin ist."},
+    {t:"Verschiebe die MP3-Datei nach <b>Musik</b> und das WhatsApp-Foto nach <b>Bilder</b>.", c:()=>alive("m_song")&&ancestors("m_song").includes("musik")&&alive("ph_wa")&&ancestors("ph_wa").includes("bilder"), h:"Musik und Bilder sind eigene Benutzerordner unter Lena."},
+    {t:"Prüfe: Hast du <b>verschoben</b> und nicht kopiert?", c:()=>SCHOOL.every(inSubject) && !Object.values(S.nodes).some(n=>n.meta&&SCHOOL.includes(n.meta.origin)&&ancestors(n.id).includes("downloads")), h:"Liegt eine Kopie einer Schuldatei noch in Downloads, lösche sie dort. Kopieren erzeugt Doppelungen."}
+  ]},
+  {t:"Umbenennen", intro:"Jede Schuldatei bekommt einen sprechenden Namen nach dem Schema JJJJ-MM-TT_Fach_Thema.endung. Das Datum steht im Inhalt der Datei.", tasks:[
+    {t:"Benenne alle 11 Schuldateien um, z. B. <span class=\"mono\">2026-11-16_WIn_AB_Dateiverwaltung.pdf</span>.", c:()=>SCHOOL.every(goodName), cnt:()=>cnt(SCHOOL,goodName)+"/11", h:"F2 oder Rechtsklick › Umbenennen. Datum aus dem Inhalt (öffnen!) im Format JJJJ-MM-TT, dann _Fach_Thema. Keine Leerzeichen, keine Umlaute (ae, oe, ue). Die Endung (.pdf, .docx …) bleibt gleich. Bei „Gedichtanalyse Entwurf.docx“ gilt das Datum der echten Fassung: 21.10.2026."},
+    {t:"Kennzeichne die beiden Handout-Fassungen mit <b>_v1</b> und <b>_v2</b>.", c:()=>/_v1\.docx$/i.test(node("s_halt")?.name||"")&&/_v2\.docx$/i.test(node("s_neu2")?.name||""), h:"handout_alt.docx ist Version 1, neu (2).docx ist Version 2. Das steht jeweils im Inhalt."}
+  ]},
+  {t:"Ausmisten", intro:"Doppelte Dateien, alte Installationsprogramme und Unsinn kommen weg. Aber nur die!", tasks:[
+    {t:"Lösche die 5 überflüssigen Dateien (Duplikate, Installationsprogramme, Meme).", c:()=>JUNK.every(id=>!alive(id)), cnt:()=>cnt(JUNK,id=>!alive(id))+"/5", h:"Duplikate erkennst du an „(1)“ oder „Kopie von“ und an gleicher Größe. Setup-Dateien (.exe) braucht man nach der Installation nicht mehr."},
+    {t:"Nichts Wichtiges im Papierkorb oder endgültig gelöscht.", c:()=>JUNK.every(id=>!alive(id)) && !S.lost.length && !node("bin").kids.some(k=>{ const n=node(k); return [n.id,...(n.kids?descendants(n.id):[])].some(x=>["school","private","music","photo"].includes(node(x).meta.kind)&&!node(x).meta.origin); }), bad:()=>S.lost.length>0, h:"Im Papierkorb: Rechtsklick › Wiederherstellen. Was endgültig gelöscht ist, kann nur über „Übung zurücksetzen“ zurückgeholt werden."},
+    {t:"Leere den <b>Papierkorb</b>.", c:()=>JUNK.every(id=>!node(id)) && !node("bin").kids.length, h:"Papierkorb öffnen, Rechtsklick auf eine freie Stelle › Papierkorb leeren. Erst jetzt ist der Speicherplatz wirklich frei."}
+  ]},
+  {t:"Fotoarchiv", intro:"Ordne alle 15 Fotos nach dem Schema Bilder › JJJJ › JJJJ-MM_Anlass. Aufnahmedatum und Ort findest du unter Eigenschaften.", tasks:[
+    {t:"Jedes Foto liegt in <span class=\"mono\">Bilder\\JJJJ\\JJJJ-MM_Anlass</span>, z. B. <span class=\"mono\">Bilder\\2026\\2026-07_Urlaub_Gardasee</span>.", c:()=>PHOTOS.every(photoOK), cnt:()=>cnt(PHOTOS,photoOK)+"/15", h:"Sortiere die Bilder nach Name: Das Datum steckt im Dateinamen (IMG_JJJJMMTT_…). Markiere mit Umschalt+Klick alle Fotos eines Ereignisses und ziehe sie gemeinsam in den Ordner. Fünf Anlässe aus den Jahren 2024 und 2026."},
+    {q:"ort", t:"Wo wurde <span class=\"mono\">IMG_20240816_153012.jpg</span> aufgenommen? (Eigenschaften)", c:()=>/(binz|rügen|ruegen|ostsee)/i.test(S.answers.ort||""), h:"Rechtsklick auf das Foto › Eigenschaften › Aufnahmeort."}
+  ]},
+  {t:"Teilen und sichern", intro:"Jetzt geht es um Teamarbeit und Sicherheit.", tasks:[
+    {t:"Lege in Deutsch einen Ordner fürs Referat an, verschiebe Präsentation und Handout v2 hinein und gib <b>Lea Lesen/Schreiben</b>-Zugriff darauf.", c:()=>{ const r=node("s_ref"), h2=node("s_neu2"); if(!r||!h2||!alive("s_ref")) return false; const p=node(r.parent); return p.type==="folder" && !SUBJ.Deutsch.test(p.name) && h2.parent===p.id && p.meta.shares && p.meta.shares.Lea==="rw"; }, h:"Rechtsklick auf den Referat-Ordner › Zugriff gewähren auf › Bestimmte Personen …"},
+    {t:"Lenas Bruder hat die Gedichtanalyse überschrieben. Hol die Fassung vom 21.10. mit <b>Vorgängerversionen wiederherstellen</b> zurück.", c:()=>!!S.flags.restored, h:"Öffne die Datei: Sie ist leer. Rechtsklick › Vorgängerversionen wiederherstellen › die neueste Version wählen."},
+    {t:"Packe den Referat-Ordner mit <b>Senden an › ZIP-komprimierter Ordner</b>, um ihn per Mail zu schicken.", c:()=>Object.values(S.nodes).some(n=>n.type==="file"&&extOf(n.name)==="zip"&&(n.meta.src||[]).includes("s_ref")&&!inBin(n.id)), h:"Rechtsklick auf den Referat-Ordner › Senden an › ZIP-komprimierter Ordner. Achte auf die Größe: Das ZIP ist kleiner."},
+    {t:"Sichere den ganzen Ordner <b>Schule</b> auf den <b>USB-Stick (F:)</b>.", c:()=>descendants("f").filter(id=>{ const n=node(id); return n.type==="file"&&SCHOOL.includes(n.meta.origin); }).length>=11, h:"Rechtsklick auf Schule › Senden an › USB-Stick (F:). Oder ziehe ihn auf das Laufwerk F: im Navigationsbereich: Auf ein anderes Laufwerk wird automatisch kopiert."},
+    {t:"Lege auf dem <b>Desktop</b> eine <b>Verknüpfung</b> zu deinem Ordner Schule oder 2026-27_Jgst9 an.", c:()=>(node("desktop").kids||[]).some(k=>{ const n=node(k); return extOf(n.name)==="lnk" && (n.meta.target===schuleId()||n.meta.target===jgId()); }), h:"Rechtsklick auf den Ordner › Senden an › Desktop (Verknüpfung erstellen). Die Verknüpfung ist nur ein Wegweiser, der Ordner bleibt, wo er ist."}
+  ]}
+];
+
+function taskState(){ const out=[]; LEVELS.forEach((L,i)=>L.tasks.forEach((t,j)=>out.push({id:i+"."+j,ok:!!t.c()}))); return out; }
+
+function renderSide(){
+  const st=taskState(); const doneSet=new Set(st.filter(x=>x.ok).map(x=>x.id));
+  if(doneBefore){ doneSet.forEach(id=>{ if(!doneBefore.has(id)){ const [i,j]=id.split(".").map(Number); toast(`<b>Auftrag erledigt</b> · Stufe ${i+1}: ${LEVELS[i].tasks[j].t}`,"ok"); } }); }
+  doneBefore=doneSet;
+  const total=st.length, done=doneSet.size;
+  let firstOpen=LEVELS.findIndex((L,i)=>L.tasks.some((_,j)=>!doneSet.has(i+"."+j)));
+  const openState={}; document.querySelectorAll("#sp-auf details.lvl").forEach(d=>openState[d.dataset.l]=d.open);
+  let h=`<div class="prog"><div style="display:flex;justify-content:space-between"><b>Fortschritt</b><span class="mono">${done}/${total}</span></div><div class="bar"><i style="width:${(done/total*100).toFixed(0)}%"></i></div></div>`;
+  if(firstOpen===-1){ const lx=Object.keys(S.lex).length; h+=`<div class="cert"><h3>Geschafft! Lenas Rechner ist aufgeräumt.</h3><p>Alle ${total} Aufträge erledigt · ${lx} von ${Object.keys(LEX).length} Explorer-Funktionen entdeckt.</p><p class="note">Mach einen Screenshot von diesem Feld und vom Ordnungs-Check als Nachweis.</p></div>`; }
+  LEVELS.forEach((L,i)=>{
+    const ok=L.tasks.every((_,j)=>doneSet.has(i+"."+j));
+    const n=L.tasks.filter((_,j)=>doneSet.has(i+"."+j)).length;
+    const open = openState[i]!==undefined ? openState[i] : i===firstOpen;
+    h+=`<details class="lvl${ok?" done":""}" data-l="${i}" ${open?"open":""}><summary><span class="lnum">${ok?"✓":i+1}</span>${esc(L.t)}<span class="lst">${n}/${L.tasks.length}</span></summary><p class="lvlintro">${L.intro}</p><ul class="tasks">`+
+      L.tasks.map((t,j)=>{ const d=doneSet.has(i+"."+j); const bad=t.bad&&t.bad();
+        return `<li class="${d?"ok":""}${bad?" badt":""}"><span class="bx">${d?`<svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg>`:bad?"!":""}</span><div><span class="tt">${t.t}</span>${t.cnt?`<span class="cnt">${t.cnt()}</span>`:""}
+        ${bad?`<div class="hinttxt" style="background:var(--bad-soft)">Endgültig gelöscht: ${esc(S.lost.join(", "))}. Nutze „Übung zurücksetzen“, um neu zu beginnen.</div>`:""}
+        ${t.q?`<div class="qin"><input type="text" value="${esc(S.answers[t.q]||"")}" aria-label="Antwort"><button class="btn" type="button" data-act="ans" data-q="${t.q}">Prüfen</button></div>`:""}
+        ${d?"":`<div><button class="hint" type="button" data-act="hint">Hilfe</button><div class="hinttxt" hidden>${t.h}</div></div>`}</div></li>`; }).join("")+`</ul></details>`;
+  });
+  $("#sp-auf").innerHTML=h;
+  // Lexikon
+  const lk=Object.keys(LEX); const lu=lk.filter(k=>S.lex[k]).length;
+  $("#lexCount").textContent=`${lu}/${lk.length}`;
+  $("#sp-lex").innerHTML=`<p class="note">Jede Funktion, die du benutzt, wird hier grün. Im Kontextmenü erscheint die Erklärung auch, wenn du über einen Eintrag fährst.</p><div class="lex">`+lk.map(k=>`<div class="lexi${S.lex[k]?" used":""}"><div class="lt">${S.lex[k]?`<svg class="ic" style="color:var(--ok)"><use href="#i-check"/></svg>`:`<svg class="ic" style="color:var(--muted)"><use href="#i-info"/></svg>`}${esc(LEX[k][0])}${LEX[k][2]?`<span class="k">${esc(LEX[k][2])}</span>`:""}</div><p>${esc(LEX[k][1])}</p></div>`).join("")+`</div>`;
+  // Ordnungs-Check
+  const dl=(node("downloads").kids||[]).length;
+  const good=cnt(SCHOOL,goodName);
+  const junkLeft=cnt(JUNK,id=>!!node(id));
+  let maxDepth=0, maxFiles=0, bigName="", empties=0, badNames=0;
+  descendants("lena").forEach(id=>{ const n=node(id); const d=ancestors(id).indexOf("lena"); if(n.type==="folder"){ if(d+1>maxDepth) maxDepth=d+1; const f=(n.kids||[]).filter(k=>node(k).type==="file").length; if(f>maxFiles){maxFiles=f;bigName=n.name;} if(!(n.kids||[]).length && !n.meta.known) empties++; } else if(/[\s äöüÄÖÜß()]/.test(n.name) && ancestors(id).includes("dokumente")) badNames++; });
+  const met=(cls,label,val,small)=>`<div class="met ${cls}"><span>${label}</span><b>${val}</b><small>${small}</small></div>`;
+  $("#sp-chk").innerHTML=`<p class="note">Live-Auswertung von Lenas Benutzerordner nach den Regeln aus M4.</p><div class="chk">`+
+    met(dl===0?"ok":dl<8?"warn":"bad","Dateien in Downloads",dl,"Ziel: 0. Downloads ist eine Durchgangsstation, kein Archiv.")+
+    met(good===11?"ok":good>5?"warn":"bad","Schuldateien mit gutem Namen",good+"/11","Schema JJJJ-MM-TT_Fach_Thema.endung mit richtigem Datum.")+
+    met(badNames===0?"ok":"warn","Namen mit Leerzeichen, Umlauten, Klammern in Dokumente",badNames,"Solche Zeichen machen Probleme in Links, Cloud und beim Austausch.")+
+    met(junkLeft===0?"ok":"warn","Datenmüll (Duplikate, Setups, Meme)",junkLeft,"Auch im Papierkorb belegt er noch Platz, bis du ihn leerst.")+
+    met(maxDepth<=5?"ok":"bad","Tiefste Ordnerebene unter Lena",maxDepth,"Regel aus M4: höchstens 5 Ebenen.")+
+    met(maxFiles<=150?"ok":"bad","Meiste Dateien in einem Ordner",maxFiles,`(${esc(bigName)}) Regel: höchstens 100–150 Dateien pro Ordner.`)+
+    met(empties===0?"ok":"warn","Leere selbst angelegte Ordner",empties,"Leere Ordner sind nicht schlimm, aber oft ein Zeichen für Tippfehler oder doppelte Ordner.")+
+    `</div>`;
+}
+
+/* ================= Start ================= */
+if(!load()) initState();
+W=[newWin("lena")];
+doneBefore=null;
+render();
+doneBefore=new Set(taskState().filter(x=>x.ok).map(x=>x.id));
+})();
+</script>
+</body>
+</html>
