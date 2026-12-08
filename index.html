@@ -1322,26 +1322,124 @@ function decodeObj(d){
   st.answers=d.a||{}; st.showExt=!!d.e; st.view=d.vw||"details"; st.sort=d.so||st.sort; st.exp=d.ex||st.exp; st.lost=d.lo||[]; st.seq=Math.max(d.sq||1, st.seq);
   return st;
 }
+
+/* ---- Format 2: kompakt (Verweise statt IDs, nur Abweichungen, abgeleitete Daten weglassen) ---- */
+const CODE_V2="EXW2-";
+const FLAGS=["visit_downloads","open_scan7","sort_date","copypath_scan7","newtab","restored"];
+const mins=t=>Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),+t.slice(11,13),+t.slice(14,16))/60000;
+const fromMins=m=>{ const d=new Date(m*60000), p=x=>String(x).padStart(2,"0"); return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`; };
+const bits=(keys,has)=>keys.reduce((n,k,i)=>has(k)?n+2**i:n,0);
+const unbits=(keys,n)=>keys.filter((k,i)=>Math.floor(n/2**i)%2===1);
+function cloneMetaOf(src){ const m=JSON.parse(J(src.meta||{})); m.origin=src.meta.origin||src.id; delete m.system; delete m.known; delete m.shares; return m; }
+function mDiff(m,ref){ const o={}; new Set([...Object.keys(m||{}),...Object.keys(ref||{})]).forEach(k=>{ if(k==="origPath"||k==="list") return; if(J(m[k])!==J(ref[k])) o[k]= m[k]===undefined ? null : m[k]; }); return o; }
+function encodeV2(name){
+  const base=baseline(); const bIds=Object.keys(base.nodes); const bIdx=new Map(bIds.map((id,i)=>[id,i]));
+  const newIds=Object.keys(S.nodes).filter(id=>!base.nodes[id]).sort((a,b)=>(+a.slice(1))-(+b.slice(1)));
+  const nIdx=new Map(newIds.map((id,i)=>[id,i]));
+  const R=id=> bIdx.has(id) ? bIdx.get(id) : nIdx.has(id) ? -(nIdx.get(id)+1) : null;
+  const t=now(), tm=mins(t);
+  const Rk=id=>{ const r=R(id); return r===null ? id : r; };
+  const encM=(o,node)=>{ if("target" in o && o.target) o.target=Rk(o.target); if("src" in o && o.src) o.src=o.src.map(Rk); if("origParent" in o && o.origParent) o.origParent=Rk(o.origParent); if("origin" in o && o.origin) o.origin=Rk(o.origin);
+    if(typeof o.content==="string" && node.meta.versions){ const vi=node.meta.versions.findIndex(v=>v.content===o.content); if(vi>=0){ delete o.content; o.vc=vi; } }
+    return o; };
+  const d={v:2,t:t.slice(2).replace(/\D/g,""),nm:name||"",pr:progressText()};
+  const D=bIds.map((id,i)=>S.nodes[id]?-1:i).filter(i=>i>=0); if(D.length) d.D=D;
+  const C=[];
+  bIds.forEach((id,i)=>{ const n=S.nodes[id], b=base.nodes[id]; if(!n) return;
+    const e=[i, n.name!==b.name?n.name:0, n.parent!==b.parent?R(n.parent):null]; const x={};
+    if(n.size!==b.size) x.s=n.size; if(n.mtime!==b.mtime) x.m=mins(n.mtime);
+    const md=encM(mDiff(n.meta,b.meta),n); if(Object.keys(md).length) x.x=md;
+    if(Object.keys(x).length) e.push(x);
+    if(e[1]!==0||e[2]!==null||e.length>3) C.push(e); });
+  if(C.length) d.C=C;
+  const N=[]; let last=0;
+  newIds.forEach(id=>{ const n=S.nodes[id]; const num=+id.slice(1);
+    const oid=n.meta&&n.meta.origin; const on=oid && S.nodes[oid];
+    const e=[R(n.parent), n.type==="folder"?"d":"f", 0, on?R(oid):null]; const x={};
+    if(num-last!==1) x.g=num-last; last=num;
+    if(on){ if(n.name!==on.name) e[2]=n.name; if(n.size!==on.size) x.s=n.size; if(n.mtime!==on.mtime) x.m=mins(n.mtime);
+      const md=encM(mDiff(n.meta,cloneMetaOf(on)),n); delete md.origin; if(Object.keys(md).length) x.x=md; }
+    else { e[2]=n.name; if(n.size) x.s=n.size; x.o=tm-mins(n.mtime); const md=encM(mDiff(n.meta,{}),n); if(Object.keys(md).length) x.x=md; }
+    if(!x.o) delete x.o;
+    if(Object.keys(x).length) e.push(x);
+    N.push(e); });
+  if(N.length) d.N=N;
+  if(J(S.quick)!==J(base.quick)) d.q=S.quick.map(R);
+  if(J(S.libs)!==J(base.libs)){ d.l={}; for(const k in S.libs) d.l[k]=S.libs[k].map(R); }
+  if(S.startPins.length) d.sp=S.startPins.map(R);
+  const f=bits(FLAGS,k=>S.flags[k]); if(f) d.f=f;
+  const lx=bits(Object.keys(LEX),k=>S.lex[k]); if(lx) d.x=lx;
+  if(S.answers.ort) d.a=S.answers.ort;
+  if(!S.showExt) d.e=0; if(S.view!=="details") d.vw=S.view; if(J(S.sort)!==J(base.sort)) d.so=[S.sort.key,S.sort.dir];
+  if(J(S.exp)!==J(base.exp)) d.ex=Object.entries(S.exp).map(([k,v])=>[R(k),v?1:0]).filter(e=>e[0]!==null);
+  if(S.lost.length) d.lo=S.lost;
+  d.sq=S.seq;
+  return d;
+}
+function decodeV2(d){
+  if(!d || d.v!==2) throw new Error("format");
+  const st=baseline(); const bIds=Object.keys(st.nodes);
+  // IDs der neuen Knoten rekonstruieren
+  const newIds=[]; let num=0; (d.N||[]).forEach(e=>{ num += (e[4]&&e[4].g) || 1; newIds.push("n"+num); });
+  const I=r=> r===null||r===undefined ? null : typeof r==="string" ? r : r>=0 ? bIds[r] : newIds[-r-1];
+  const t="20"+d.t.slice(0,2)+"-"+d.t.slice(2,4)+"-"+d.t.slice(4,6)+"T"+d.t.slice(6,8)+":"+d.t.slice(8,10); const tm=mins(t);
+  const decM=(o,node)=>{ const m={}; for(const k in o){ let v=o[k]; if(k==="vc"){ m.content=node.meta.versions[v].content; continue; }
+      if(v===null){ m[k]=null; continue; } if(k==="target"||k==="origParent"||k==="origin") v=I(v); if(k==="src") v=v.map(I); m[k]=v; } return m; };
+  const applyM=(n,m)=>{ for(const k in m){ if(m[k]===null) delete n.meta[k]; else n.meta[k]=m[k]; } };
+  (d.D||[]).forEach(i=>{ delete st.nodes[bIds[i]]; });
+  const pend=[];
+  (d.C||[]).forEach(e=>{ const n=st.nodes[bIds[e[0]]]; if(!n) throw new Error("node");
+    if(e[1]!==0) n.name=e[1]; if(e[2]!==null) pend.push([n,e[2]]); const x=e[3]||{};
+    if("s" in x) n.size=x.s; if("m" in x) n.mtime=fromMins(x.m); if(x.x) applyM(n,decM(x.x,n)); });
+  (d.N||[]).forEach((e,i)=>{ const id=newIds[i]; const x=e[4]||{}; const oid=I(e[3]); const on=oid&&st.nodes[oid];
+    const n={id,name:"",type:e[1]==="d"?"folder":"file",parent:null,size:0,mtime:t,meta:{}};
+    if(on){ n.name=on.name; n.size=on.size; n.mtime=on.mtime; n.meta=cloneMetaOf(on); }
+    if(e[2]!==0) n.name=e[2];
+    if("s" in x) n.size=x.s; if("m" in x) n.mtime=fromMins(x.m); if(!on) n.mtime=fromMins(tm-(x.o||0));
+    if(x.x) applyM(n,decM(x.x,n));
+    if(n.type!=="file") n.kids=[];
+    st.nodes[id]=n; pend.push([n,e[0]]); });
+  pend.forEach(([n,r])=>{ n.parent=I(r); });
+  Object.values(st.nodes).forEach(n=>{ if(n.type!=="file") n.kids=[]; });
+  Object.values(st.nodes).forEach(n=>{ if(n.parent){ const p=st.nodes[n.parent]; if(!p||!p.kids) throw new Error("parent"); p.kids.push(n.id); } });
+  if(d.q) st.quick=d.q.map(I);
+  if(d.l){ st.libs={}; for(const k in d.l) st.libs[k]=d.l[k].map(I); }
+  st.startPins=(d.sp||[]).map(I);
+  st.flags={}; unbits(FLAGS,d.f||0).forEach(k=>st.flags[k]=1);
+  st.lex={}; unbits(Object.keys(LEX),d.x||0).forEach(k=>st.lex[k]=1);
+  st.answers={}; if(d.a) st.answers.ort=d.a; if(d.nm) st.answers.__name=d.nm;
+  st.showExt=d.e!==0; st.view=d.vw||"details"; if(d.so) st.sort={key:d.so[0],dir:d.so[1]};
+  if(d.ex){ st.exp={}; d.ex.forEach(([r,v])=>{ st.exp[I(r)]=v; }); }
+  st.lost=d.lo||[]; st.seq=Math.max(d.sq||1,num+1);
+  // abgeleitete Angaben neu berechnen
+  const keep=S; S=st;
+  Object.values(st.nodes).forEach(n=>{ if(n.meta.origParent && st.nodes[n.meta.origParent]) n.meta.origPath=pathOf(n.meta.origParent);
+    if(n.type==="file" && extOf(n.name)==="zip" && n.meta.src) n.meta.list=n.meta.src.map(o=>{ const c=Object.values(st.nodes).find(m=>m.meta&&(m.meta.origin===o||m.id===o)&&m.type==="file"); return c?c.name:"(Datei)"; }); });
+  S=keep;
+  d.t=t; return st;
+}
+
 function progressText(){ const st=taskState(); return st.filter(x=>x.ok).length+"/"+st.length; }
 const b64u = bytes => { let s=""; bytes.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
 const unb64u = str => { str=str.replace(/-/g,"+").replace(/_/g,"/"); while(str.length%4) str+="="; const bin=atob(str); return Uint8Array.from(bin,c=>c.charCodeAt(0)); };
 async function pipe(bytes, stream){ const out=new Blob([bytes]).stream().pipeThrough(stream); return new Uint8Array(await new Response(out).arrayBuffer()); }
 function chunk(s){ return s.match(/.{1,60}/g).join("\n"); }
 async function makeCode(name){
-  const json=new TextEncoder().encode(J(encodeObj(name)));
-  if(typeof CompressionStream!=="undefined"){ try{ return CODE_PREFIX+b64u(await pipe(json,new CompressionStream("deflate-raw"))); }catch(e){} }
+  const json=new TextEncoder().encode(J(encodeV2(name)));
+  if(typeof CompressionStream!=="undefined"){ try{ return CODE_V2+b64u(await pipe(json,new CompressionStream("deflate-raw"))); }catch(e){} }
   return CODE_PLAIN+b64u(json);
 }
 async function readCode(code){
   code=(code||"").replace(/\s+/g,"");
   let bytes;
-  if(code.startsWith(CODE_PREFIX)){
+  const pre=code.slice(0,5);
+  if(pre===CODE_PREFIX||pre===CODE_V2){
     if(typeof DecompressionStream==="undefined") throw new Error("browser");
-    bytes=await pipe(unb64u(code.slice(CODE_PREFIX.length)),new DecompressionStream("deflate-raw"));
-  } else if(code.startsWith(CODE_PLAIN)) bytes=unb64u(code.slice(CODE_PLAIN.length));
+    bytes=await pipe(unb64u(code.slice(5)),new DecompressionStream("deflate-raw"));
+  } else if(pre===CODE_PLAIN) bytes=unb64u(code.slice(5));
   else throw new Error("prefix");
   const d=JSON.parse(new TextDecoder().decode(bytes));
-  return {d, st:decodeObj(d)};
+  return {d, st: d.v===2 ? decodeV2(d) : decodeObj(d)};
 }
 function saveDlg(){
   dialog("Zwischenstand speichern", `<p>Speichere deinen Stand als Code. Auf einem anderen Rechner öffnest du die Explorer-Werkstatt, klickst auf <b>Code laden</b> und fügst den Code ein.</p>
@@ -1364,8 +1462,8 @@ function saveDlg(){
 }
 function loadDlg(){
   let pending=null;
-  dialog("Mit Code weiterarbeiten", `<p>Füge hier deinen Speichercode ein (er beginnt mit <span class="mono">EXW1-</span>).</p>
-    <textarea class="codebox" id="ldText" aria-label="Speichercode einfügen" placeholder="EXW1-…"></textarea>
+  dialog("Mit Code weiterarbeiten", `<p>Füge hier deinen Speichercode ein (er beginnt mit <span class="mono">EXW</span>).</p>
+    <textarea class="codebox" id="ldText" aria-label="Speichercode einfügen" placeholder="EXW2-…"></textarea>
     <button class="btn" type="button" id="ldCheck">Code prüfen</button><div id="ldRes"></div>`,
     [{label:"Abbrechen"}], ov=>{
       const res=ov.querySelector("#ldRes");
@@ -1377,7 +1475,7 @@ function loadDlg(){
           res.querySelector("#ldApply").addEventListener("click",()=>{ S=pending; W=[newWin("lena")]; CLIP=null; doneBefore=null; ov.remove(); render(); doneBefore=new Set(taskState().filter(x=>x.ok).map(x=>x.id)); toast(`Zwischenstand geladen: ${progressText()} Aufträge erledigt. Weiter geht's!`,"ok"); });
         }catch(e){
           const why = e.message==="browser" ? "Dieser Browser kann den Code nicht entpacken. Nimm einen aktuellen Browser (Chrome, Edge, Firefox, Safari)." :
-                      e.message==="prefix" ? "Das sieht nicht wie ein Speichercode aus. Er muss mit EXW1- beginnen." :
+                      e.message==="prefix" ? "Das sieht nicht wie ein Speichercode aus. Er muss mit EXW beginnen." :
                       "Der Code ist unvollständig oder beschädigt. Kopiere ihn noch einmal vollständig, vom Anfang bis zum letzten Zeichen.";
           res.innerHTML=`<div class="errbox">${why}</div>`; }
       });
