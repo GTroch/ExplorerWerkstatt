@@ -63,7 +63,7 @@ svg.ic{width:16px;height:16px;flex:none;vertical-align:-3px}
 .head p{margin:4px 0 0;color:var(--muted);max-width:75ch}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--win);border:1px solid var(--line);color:var(--muted)}
-.headbtns{display:flex;gap:8px}
+.headbtns{display:flex;flex-wrap:wrap;gap:8px}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);background:var(--win);border-radius:6px}
 .btn:hover{background:var(--hover)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -216,6 +216,11 @@ svg.ic{width:16px;height:16px;flex:none;vertical-align:-3px}
 .ver{display:grid;gap:6px}
 .ver label{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:6px}
 
+.codebox{width:100%;height:130px;font-family:var(--font-mono);font-size:11.5px;line-height:1.35;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--pane);color:var(--ink);resize:vertical;word-break:break-all}
+.codeinfo{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}
+.codeinfo b{color:var(--ink)}
+.okbox{background:var(--ok-soft);border-radius:6px;padding:8px 10px;font-size:13px}
+.errbox{background:var(--bad-soft);border-radius:6px;padding:8px 10px;font-size:13px}
 .toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:90;max-width:360px}
 .toast{background:var(--win);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;box-shadow:var(--shadow);padding:10px 12px;font-size:13px;animation:tin .2s ease-out}
 .toast.ok{border-left-color:var(--ok)}
@@ -312,6 +317,8 @@ details.lvl[open] summary{border-bottom:1px solid var(--line)}
     <p>Lena hat über Jahre alles in „Downloads“ und „Bilder“ fallen lassen. Räum in sieben Stufen auf und probiere dabei jede Funktion des Explorers aus. <strong>Rechtsklick</strong> (oder <span aria-label="Mehr-Knopf">⋯</span>) öffnet das Kontextmenü, Doppelklick öffnet, Dateien lassen sich mit der Maus in Ordner ziehen.</p>
   </div>
   <div class="headbtns">
+    <button class="btn primary" type="button" id="saveCode" title="Zwischenstand als Code speichern">Zwischenstand speichern</button>
+    <button class="btn" type="button" id="loadCode" title="Mit einem Code weiterarbeiten">Code laden</button>
     <button class="btn" type="button" id="resetAll">Übung zurücksetzen</button>
   </div>
 </div>
@@ -501,7 +508,7 @@ function typeLabel(n){ if(n.type==="folder") return "Dateiordner"; if(n.type==="
 function fmtSize(b){ if(b===0) return "0 KB"; return Math.ceil(b/1024).toLocaleString("de-DE")+" KB"; }
 function fmtBig(b){ const u=["Bytes","KB","MB","GB"]; let i=0,v=b; while(v>=1024&&i<3){v/=1024;i++;} return (i?v.toLocaleString("de-DE",{maximumFractionDigits:1}):v)+" "+u[i]+" ("+b.toLocaleString("de-DE")+" Bytes)"; }
 function fmtDate(s){ if(!s) return ""; const d=s.slice(0,10).split("-"); return `${d[2]}.${d[1]}.${d[0]} ${s.slice(11,16)}`; }
-function now(){ return "2026-12-02T"+new Date().toTimeString().slice(0,5); }
+function now(){ const d=new Date(), p=x=>String(x).padStart(2,"0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
 function displayName(n){ if(n.type==="file" && extOf(n.name)==="lnk") return n.name.slice(0,-4); if(n.type==="file" && !S.showExt && TYPES[extOf(n.name)]) return n.name.replace(/\.[^.]+$/,""); return dn(n); }
 
 function iconFor(n, big){
@@ -1262,7 +1269,125 @@ function renderSide(){
     `</div>`;
 }
 
+
+/* ================= Zwischenstand als Code ================= */
+const CODE_PREFIX="EXW1-", CODE_PLAIN="EXW0-";
+function baseline(){ const keep=S; initState(); const b=S; S=keep; return b; }
+const J=x=>JSON.stringify(x);
+function encodeObj(name){
+  const base=baseline();
+  const d={v:1,t:now().slice(0,16),nm:name||"",del:[],ch:{},nw:[],q:S.quick,l:S.libs,sp:S.startPins,f:S.flags,x:Object.keys(S.lex),a:S.answers,e:S.showExt?1:0,vw:S.view,so:S.sort,ex:S.exp,lo:S.lost,sq:S.seq,pr:progressText()};
+  for(const id in base.nodes){
+    const n=S.nodes[id], b=base.nodes[id];
+    if(!n){ d.del.push(id); continue; }
+    const o={};
+    for(const k of ["name","parent","size","mtime"]) if(n[k]!==b[k]) o[k]=n[k];
+    const m={}; const keys=new Set([...Object.keys(n.meta||{}),...Object.keys(b.meta||{})]);
+    keys.forEach(k=>{ if(J(n.meta[k])!==J(b.meta[k])) m[k]= n.meta[k]===undefined ? null : n.meta[k]; });
+    if(Object.keys(m).length) o.meta=m;
+    if(Object.keys(o).length) d.ch[id]=o;
+  }
+  for(const id in S.nodes){
+    if(base.nodes[id]) continue;
+    const n=S.nodes[id]; const o={i:id,n:n.name,t:n.type,p:n.parent,s:n.size,m:n.mtime};
+    const om=base.nodes[n.meta.origin]; const meta={};
+    Object.keys(n.meta||{}).forEach(k=>{ if(!(om && k!=="origin" && J(om.meta[k])===J(n.meta[k]))) meta[k]=n.meta[k]; });
+    if(Object.keys(meta).length) o.x=meta;
+    d.nw.push(o);
+  }
+  return d;
+}
+function decodeObj(d){
+  if(!d || d.v!==1 || !Array.isArray(d.del) || !d.ch || !Array.isArray(d.nw)) throw new Error("format");
+  const st=baseline();
+  d.del.forEach(id=>{ delete st.nodes[id]; });
+  for(const id in d.ch){
+    const n=st.nodes[id], o=d.ch[id]; if(!n) throw new Error("node");
+    ["name","parent","size","mtime"].forEach(k=>{ if(k in o) n[k]=o[k]; });
+    if(o.meta) for(const k in o.meta){ if(o.meta[k]===null) delete n.meta[k]; else n.meta[k]=o.meta[k]; }
+  }
+  const pristine=baseline();
+  d.nw.forEach(o=>{
+    const n={id:o.i,name:o.n,type:o.t,parent:o.p,size:o.s||0,mtime:o.m,meta:{}};
+    const origin=o.x&&o.x.origin; const om=origin&&pristine.nodes[origin];
+    if(om) n.meta=JSON.parse(J(om.meta));
+    Object.assign(n.meta,o.x||{});
+    if(n.type!=="file") n.kids=[];
+    st.nodes[n.id]=n;
+  });
+  // Kinderlisten aus den Elternverweisen neu aufbauen
+  Object.values(st.nodes).forEach(n=>{ if(n.type!=="file") n.kids=[]; });
+  Object.values(st.nodes).forEach(n=>{ if(n.parent){ const p=st.nodes[n.parent]; if(!p||!p.kids) throw new Error("parent"); p.kids.push(n.id); } });
+  st.quick=d.q||st.quick; st.libs=d.l||st.libs; st.startPins=d.sp||[]; st.flags=d.f||{}; st.lex={}; (d.x||[]).forEach(k=>st.lex[k]=1);
+  st.answers=d.a||{}; st.showExt=!!d.e; st.view=d.vw||"details"; st.sort=d.so||st.sort; st.exp=d.ex||st.exp; st.lost=d.lo||[]; st.seq=Math.max(d.sq||1, st.seq);
+  return st;
+}
+function progressText(){ const st=taskState(); return st.filter(x=>x.ok).length+"/"+st.length; }
+const b64u = bytes => { let s=""; bytes.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
+const unb64u = str => { str=str.replace(/-/g,"+").replace(/_/g,"/"); while(str.length%4) str+="="; const bin=atob(str); return Uint8Array.from(bin,c=>c.charCodeAt(0)); };
+async function pipe(bytes, stream){ const out=new Blob([bytes]).stream().pipeThrough(stream); return new Uint8Array(await new Response(out).arrayBuffer()); }
+function chunk(s){ return s.match(/.{1,60}/g).join("\n"); }
+async function makeCode(name){
+  const json=new TextEncoder().encode(J(encodeObj(name)));
+  if(typeof CompressionStream!=="undefined"){ try{ return CODE_PREFIX+b64u(await pipe(json,new CompressionStream("deflate-raw"))); }catch(e){} }
+  return CODE_PLAIN+b64u(json);
+}
+async function readCode(code){
+  code=(code||"").replace(/\s+/g,"");
+  let bytes;
+  if(code.startsWith(CODE_PREFIX)){
+    if(typeof DecompressionStream==="undefined") throw new Error("browser");
+    bytes=await pipe(unb64u(code.slice(CODE_PREFIX.length)),new DecompressionStream("deflate-raw"));
+  } else if(code.startsWith(CODE_PLAIN)) bytes=unb64u(code.slice(CODE_PLAIN.length));
+  else throw new Error("prefix");
+  const d=JSON.parse(new TextDecoder().decode(bytes));
+  return {d, st:decodeObj(d)};
+}
+function saveDlg(){
+  dialog("Zwischenstand speichern", `<p>Speichere deinen Stand als Code. Auf einem anderen Rechner öffnest du die Explorer-Werkstatt, klickst auf <b>Code laden</b> und fügst den Code ein.</p>
+    <label class="note" for="cdName">Dein Name (optional, damit du den Code wiedererkennst)</label><input type="text" id="cdName" maxlength="40" value="${esc(S.answers.__name||"")}">
+    <button class="btn primary" type="button" id="cdMake">Code erzeugen</button>
+    <div id="cdOut" hidden><div class="codeinfo" id="cdInfo"></div><textarea class="codebox" id="cdText" readonly aria-label="Dein Speichercode"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" type="button" id="cdCopy">Code kopieren</button><span class="note" id="cdMsg"></span></div>
+    <p class="note">So bewahrst du den Code auf: per E-Mail an dich selbst schicken, in eine Textdatei im Home-Laufwerk oder auf dem USB-Stick einfügen oder in der Lernplattform ablegen. Der Code enthält nur die Übungsdaten dieser Simulation.</p></div>`,
+    [{label:"Schließen"}], ov=>{
+      const make=async()=>{ const nm=ov.querySelector("#cdName").value.trim(); S.answers.__name=nm; save();
+        const code=await makeCode(nm); const ta=ov.querySelector("#cdText"); ta.value=chunk(code);
+        ov.querySelector("#cdInfo").innerHTML=`<span>Stand: <b>${fmtDate(now())}</b></span><span>Aufträge: <b>${progressText()}</b></span><span>Länge: <b>${code.length.toLocaleString("de-DE")} Zeichen</b></span>`;
+        ov.querySelector("#cdOut").hidden=false; ta.focus(); ta.select(); };
+      ov.querySelector("#cdMake").addEventListener("click",make);
+      ov.querySelector("#cdCopy").addEventListener("click",async()=>{ const ta=ov.querySelector("#cdText"); const msg=ov.querySelector("#cdMsg");
+        try{ await navigator.clipboard.writeText(ta.value.replace(/\s+/g,"")); msg.textContent="Kopiert. Jetzt mit Strg+V z. B. in eine E-Mail einfügen."; }
+        catch(e){ ta.focus(); ta.select(); msg.textContent="Kopieren wurde blockiert: Der Code ist markiert, drücke jetzt Strg+C."; } });
+      make();
+    });
+}
+function loadDlg(){
+  let pending=null;
+  dialog("Mit Code weiterarbeiten", `<p>Füge hier deinen Speichercode ein (er beginnt mit <span class="mono">EXW1-</span>).</p>
+    <textarea class="codebox" id="ldText" aria-label="Speichercode einfügen" placeholder="EXW1-…"></textarea>
+    <button class="btn" type="button" id="ldCheck">Code prüfen</button><div id="ldRes"></div>`,
+    [{label:"Abbrechen"}], ov=>{
+      const res=ov.querySelector("#ldRes");
+      ov.querySelector("#ldCheck").addEventListener("click",async()=>{
+        pending=null;
+        try{ const {d,st}=await readCode(ov.querySelector("#ldText").value); pending=st;
+          res.innerHTML=`<div class="okbox"><b>Code gültig.</b> ${d.nm?`Name: <b>${esc(d.nm)}</b> · `:""}gespeichert am <b>${fmtDate(d.t)}</b> · Aufträge: <b>${esc(d.pr||"?")}</b></div>
+            <p class="note">Dein aktueller Stand auf diesem Rechner (${progressText()}) wird dabei ersetzt.</p><button class="btn primary" type="button" id="ldApply">Zwischenstand übernehmen</button>`;
+          res.querySelector("#ldApply").addEventListener("click",()=>{ S=pending; W=[newWin("lena")]; CLIP=null; doneBefore=null; ov.remove(); render(); doneBefore=new Set(taskState().filter(x=>x.ok).map(x=>x.id)); toast(`Zwischenstand geladen: ${progressText()} Aufträge erledigt. Weiter geht's!`,"ok"); });
+        }catch(e){
+          const why = e.message==="browser" ? "Dieser Browser kann den Code nicht entpacken. Nimm einen aktuellen Browser (Chrome, Edge, Firefox, Safari)." :
+                      e.message==="prefix" ? "Das sieht nicht wie ein Speichercode aus. Er muss mit EXW1- beginnen." :
+                      "Der Code ist unvollständig oder beschädigt. Kopiere ihn noch einmal vollständig, vom Anfang bis zum letzten Zeichen.";
+          res.innerHTML=`<div class="errbox">${why}</div>`; }
+      });
+    });
+}
+$("#saveCode").addEventListener("click",saveDlg);
+$("#loadCode").addEventListener("click",loadDlg);
+
 /* ================= Start ================= */
+$("#clock").textContent = fmtDate(now()).slice(0,10);
 if(!load()) initState();
 W=[newWin("lena")];
 doneBefore=null;
